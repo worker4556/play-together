@@ -8,7 +8,7 @@ import { advanceRound, createRound, playAction } from './arcade.mjs'
 
 async function startServer(t, pilotKey = '') {
   const server = spawn(process.execPath, ['server.mjs', '--demo'], {
-    env: { ...process.env, PORT: '0', PILOT_KEY: pilotKey },
+    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', PILOT_KEY: pilotKey },
   })
   const controller = new AbortController()
   t.after(() => {
@@ -27,6 +27,9 @@ test('командная ссылка открывает нужную комна
   const key = randomUUID()
   const { origin, signal } = await startServer(t, key)
   const load = (path, options = {}) => fetch(origin + path, { redirect: 'manual', signal, ...options })
+  const health = await load('/healthz')
+  assert.equal(health.status, 200)
+  assert.deepEqual(await health.json(), { ok: true })
   assert.equal((await load('/api/analytics')).status, 403)
   assert.equal((await load('/team/' + randomUUID())).status, 403)
   const entry = await load('/team/' + key)
@@ -85,6 +88,9 @@ test('двое, смена игр, потеря связи, общий запу�
     t.after(close)
     return {
       close,
+      silence() {
+        clearInterval(pulse)
+      },
       async until(predicate) {
         while (true) {
           for (const message of queue.splice(0)) {
@@ -140,8 +146,11 @@ test('двое, смена игр, потеря связи, общий запу�
   assert.equal((await send(guest, 'ready', { value: true, selection: firstSelection.selection })).status, 409)
 
   const lost = s => s.members.some(m => m.id === guest.memberId && !m.connected)
-  guestEvents.close()
+  const silenceStart = performance.now()
+  guestEvents.silence()
   await hostEvents.until(lost)
+  console.log('Потеря сигнала: статус изменился за ' + Math.round(performance.now() - silenceStart) + ' мс')
+  guestEvents.close()
   const reconnectStart = performance.now()
   const restored = await subscribe(guest)
   const restoredState = await restored.until(bothConnected)

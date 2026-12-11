@@ -1,0 +1,10 @@
+services:
+  play-together:
+    build: .
+    image: play-together:local
+    init: true
+    command: ["--demo"]
+    ports:
+      - "${PUBLISH_IP:-127.0.0.1}:${PUBLISH_PORT:-4178}:4178"
+    environment:
+      PILOT_KEY: ${PILOT_KEY:-}

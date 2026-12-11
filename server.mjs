@@ -232,6 +232,7 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost')
     const path = url.pathname
     const method = req.method
+    if (method === 'GET' && path === '/healthz') return json(res, 200, { ok: true })
     if (pilotEntry && method === 'GET' && path === pilotEntry) {
       const roomId = url.searchParams.get('room')
       const target = validId(roomId) ? '/?room=' + roomId : '/'
@@ -307,6 +308,8 @@ const server = createServer(async (req, res) => {
 })
 
 const port = Number(process.env.PORT ?? 4178)
-server.listen(port, '127.0.0.1', () => {
-  console.log('Играем вместе · http://127.0.0.1:' + server.address().port + (demo ? ' · режим проверки' : ''))
+const host = process.env.HOST || '127.0.0.1'
+server.listen(port, host, () => {
+  const address = host.includes(':') ? '[' + host + ']' : host
+  console.log('Играем вместе · http://' + address + ':' + server.address().port + (demo ? ' · режим проверки' : ''))
 })

@@ -1,0 +1,246 @@
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { performance } from 'node:perf_hooks'
+
+const assets = new Map([
+  ['/app.js', ['text/javascript', 'public/app.js']],
+  ['/style.css', ['text/css', 'public/style.css']],
+  ['/catalog.json', ['application/json', 'catalog.json']],
+  ['/', ['text/html', 'public/index.html']],
+].map(([url, [mime, file]]) => [url, [mime, readFileSync(new URL(file, import.meta.url))]]))
+const catalog = JSON.parse(assets.get('/catalog.json')[1])
+const games = new Map(catalog.map(game => [game.id, game]))
+const rooms = new Map()
+const demo = process.argv.includes('--demo')
+const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value)
+
+class RequestError extends Error {
+  constructor(status, message) {
+    super(message)
+    this.status = status
+  }
+}
+
+function json(res, status, value) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
+  res.end(JSON.stringify(value))
+}
+
+async function readJson(req) {
+  let data = ''
+  for await (const chunk of req) {
+    data += chunk
+    if (data.length > 8192) throw new RequestError(413, 'Команда слишком велика.')
+  }
+  try {
+    const parsed = JSON.parse(data)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
+  } catch {}
+  throw new RequestError(400, 'Некорректный запрос.')
+}
+
+function makeRoom() {
+  return {
+    id: randomUUID(), gameId: null, sessionUrl: null, members: new Map(),
+    version: 0, selection: 0, launch: null, log: [], commands: new Map(),
+  }
+}
+
+function addMember(room, role) {
+  const id = randomUUID()
+  const token = randomUUID()
+  room.members.set(token, { id, token, role, ready: false, stream: null, lostAt: null })
+  return { roomId: room.id, token, memberId: id }
+}
+
+function publicState(room) {
+  return {
+    id: room.id, version: room.version, selection: room.selection, gameId: room.gameId, sessionUrl: room.sessionUrl,
+    members: [...room.members.values()].map(({ id, role, ready, stream }) => ({
+      id, role, ready, connected: !!stream,
+    })),
+    launch: room.launch,
+    log: room.log.slice(-30),
+    demo,
+  }
+}
+
+function event(room, name, member, detail) {
+  room.version += 1
+  room.log.push({ n: room.version, at: new Date().toISOString(), name, role: member?.role, detail })
+  if (room.log.length > 100) room.log.shift()
+  const message = 'data: ' + JSON.stringify(publicState(room)) + '\n\n'
+  for (const player of room.members.values()) player.stream?.res.write(message)
+}
+
+function disconnect(room, member, stream) {
+  if (member.stream !== stream) return
+  member.stream = null
+  member.ready = false
+  member.lostAt = performance.now()
+  event(room, 'disconnect', member)
+  stream.res.end()
+}
+
+function connect(room, member, res) {
+  const previous = member.stream
+  const stream = { res, lastPulse: performance.now() }
+  member.stream = stream
+  previous?.res.end()
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'X-Accel-Buffering': 'no',
+    'Connection': 'keep-alive',
+  })
+  res.write('retry: 500\n\n')
+  res.on('close', () => disconnect(room, member, stream))
+  if (previous) {
+    res.write('data: ' + JSON.stringify(publicState(room)) + '\n\n')
+    return
+  }
+  const offlineMs = member.lostAt === null ? null : Math.round(performance.now() - member.lostAt)
+  member.lostAt = null
+  event(room, offlineMs === null ? 'connect' : 'reconnect', member, offlineMs === null ? undefined : { offlineMs })
+}
+
+function apply(room, member, data) {
+  if (data.type !== 'ready' && member.role !== 'host') {
+    throw new RequestError(403, 'Это действие доступно ведущему.')
+  }
+  if (data.type === 'next' && room.launch) {
+    room.launch = null
+    room.selection += 1
+    room.sessionUrl = null
+    for (const player of room.members.values()) player.ready = false
+    event(room, 'next', member)
+    return
+  }
+  if (room.launch) throw new RequestError(409, 'Сессия уже началась. Сначала вернитесь в комнату.')
+  if (data.type === 'select') {
+    const game = games.get(data.gameId)
+    if (!game) throw new RequestError(400, 'Выберите игру из каталога.')
+    let sessionUrl = null
+    if (data.sessionUrl) {
+      if (typeof data.sessionUrl !== 'string') throw new RequestError(400, 'Некорректная ссылка партии.')
+      try {
+        const candidate = new URL(data.sessionUrl)
+        // Only accept an invite on the selected game page, with a query or fragment.
+        const base = new URL(game.url)
+        if (candidate.origin !== base.origin || candidate.pathname !== base.pathname ||
+            candidate.username || candidate.password || !(candidate.search || candidate.hash)) throw new Error()
+        sessionUrl = candidate.href
+      } catch {
+        throw new RequestError(400, 'Нужна ссылка партии на странице выбранной игры в Яндекс Играх.')
+      }
+    }
+    if (room.gameId === game.id && room.sessionUrl === sessionUrl) return
+    room.gameId = game.id
+    room.selection += 1
+    room.sessionUrl = sessionUrl
+    for (const player of room.members.values()) player.ready = false
+    event(room, 'select', member, { gameId: game.id, hasSession: !!sessionUrl })
+    return
+  }
+  if (data.type === 'ready' && typeof data.value === 'boolean') {
+    if (!room.gameId || data.selection !== room.selection) {
+      throw new RequestError(409, 'Состояние комнаты изменилось. Проверьте игру и подтвердите готовность ещё раз.')
+    }
+    if (member.ready === data.value) return
+    member.ready = data.value
+    event(room, 'ready', member, { value: data.value })
+    return
+  }
+  if (data.type === 'start') {
+    if (room.members.size !== 2 || !room.gameId ||
+        [...room.members.values()].some(player => !player.stream || !player.ready)) {
+      throw new RequestError(409, 'Для старта оба игрока должны быть подключены и готовы.')
+    }
+    const id = randomUUID()
+    room.launch = { id, gameId: room.gameId, at: new Date().toISOString() }
+    event(room, 'start', member, { gameId: room.gameId, launchId: id })
+    return
+  }
+  throw new RequestError(400, 'Неизвестная команда.')
+}
+
+setInterval(() => {
+  for (const room of rooms.values()) {
+    for (const member of room.members.values()) {
+      const stream = member.stream
+      if (!stream) continue
+      if (performance.now() - stream.lastPulse > 3600) disconnect(room, member, stream)
+      else stream.res.write(': heartbeat\n\n')
+    }
+  }
+}, 800).unref()
+
+const server = createServer(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('Referrer-Policy', 'no-referrer')
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  try {
+    const url = new URL(req.url, 'http://localhost')
+    const path = url.pathname
+    const method = req.method
+    if (method === 'POST' && path === '/api/rooms') {
+      const room = makeRoom()
+      rooms.set(room.id, room)
+      return json(res, 201, addMember(room, 'host'))
+    }
+    const route = path.match(/^\/api\/rooms\/([a-f0-9-]{36})\/(join|events|pulse|command|launch)$/)
+    if (route) {
+      const [, id, action] = route
+      const room = rooms.get(id)
+      if (!room) throw new RequestError(404, 'Комната закрыта или сервер был перезапущен.')
+      if (action === 'join' && method === 'POST') {
+        if (room.members.size === 2) throw new RequestError(409, 'В этой комнате уже два игрока.')
+        return json(res, 201, addMember(room, 'guest'))
+      }
+      const member = room.members.get(url.searchParams.get('token'))
+      if (!member) throw new RequestError(403, 'Гостевой доступ к комнате недействителен.')
+      if (action === 'events' && method === 'GET') return connect(room, member, res)
+      if (action === 'launch' && method === 'GET') {
+        if (!room.launch || room.launch.id !== url.searchParams.get('id')) {
+          throw new RequestError(409, 'Ссылка запуска устарела. Вернитесь в комнату.')
+        }
+        res.writeHead(303, { Location: room.sessionUrl || games.get(room.launch.gameId).url })
+        return res.end()
+      }
+      if (action === 'pulse' && method === 'POST') {
+        if (member.stream) member.stream.lastPulse = performance.now()
+        res.writeHead(204)
+        return res.end()
+      }
+      if (action === 'command' && method === 'POST') {
+        const data = await readJson(req)
+        if (!validId(data.id)) throw new RequestError(400, 'Нужен идентификатор команды.')
+        const key = member.id + ':' + data.id
+        if (room.commands.has(key)) {
+          event(room, 'duplicate', member, { type: room.commands.get(key) })
+          return json(res, 200, { duplicate: true })
+        }
+        if (!member.stream) throw new RequestError(409, 'Сначала восстановите соединение.')
+        apply(room, member, data)
+        room.commands.set(key, data.type)
+        return json(res, 200, { duplicate: false })
+      }
+    }
+    if (method === 'GET' && assets.has(path)) {
+      const [mime, data] = assets.get(path)
+      res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' })
+      return res.end(data)
+    }
+    throw new RequestError(404, 'Страница не найдена.')
+  } catch (error) {
+    if (res.headersSent || res.destroyed) return res.end()
+    if (error instanceof RequestError) return json(res, error.status, { error: error.message })
+    console.error(error)
+    json(res, 500, { error: 'Сервер не смог выполнить действие.' })
+  }
+})
+
+const port = Number(process.env.PORT ?? 4178)
+server.listen(port, '127.0.0.1', () => {
+  console.log('Играем вместе · http://127.0.0.1:' + server.address().port + (demo ? ' · режим проверки' : ''))
+})

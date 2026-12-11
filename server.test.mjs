@@ -1,0 +1,146 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { performance } from 'node:perf_hooks'
+
+test('двое, смена игр, потеря связи, общий запуск и повтор команды', { timeout: 20000 }, async t => {
+  const server = spawn(process.execPath, ['server.mjs', '--demo'], {
+    env: { ...process.env, PORT: '0' },
+  })
+  const controller = new AbortController()
+  t.after(() => {
+    controller.abort()
+    server.kill()
+  })
+  const startup = await Promise.race([
+    once(server.stdout, 'data').then(([chunk]) => chunk),
+    once(server.stderr, 'data').then(([chunk]) => { throw new Error(chunk.toString()) }),
+    once(server, 'exit').then(([code]) => { throw new Error('Сервер завершился с кодом ' + code) }),
+  ])
+  const origin = startup.toString().match(/http:\/\/127\.0\.0\.1:\d+/)[0]
+
+  async function post(path, body = {}) {
+    const response = await fetch(origin + path, {
+      method: 'POST', body: JSON.stringify(body), signal: controller.signal,
+    })
+    return { status: response.status, data: await response.json() }
+  }
+
+  function endpoint(client, action) {
+    return '/api/rooms/' + client.roomId + '/' + action + '?token=' + client.token
+  }
+
+  async function subscribe(client) {
+    const abort = new AbortController()
+    const response = await fetch(origin + endpoint(client, 'events'), {
+      signal: AbortSignal.any([abort.signal, controller.signal]),
+    })
+    assert.equal(response.status, 200)
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+    const queue = []
+    let buffer = ''
+    const pulse = setInterval(() => {
+      fetch(origin + endpoint(client, 'pulse'), { method: 'POST', signal: controller.signal }).catch(() => {})
+    }, 700)
+    const close = () => {
+      clearInterval(pulse)
+      abort.abort()
+    }
+    t.after(close)
+    return {
+      close,
+      async until(predicate) {
+        while (true) {
+          for (const message of queue.splice(0)) {
+            if (message.startsWith('data: ')) {
+              const state = JSON.parse(message.slice(6))
+              if (predicate(state)) return state
+            }
+          }
+          const read = await reader.read()
+          assert.equal(read.done, false)
+          buffer += read.value
+          const messages = buffer.split('\n\n')
+          buffer = messages.pop()
+          queue.push(...messages)
+        }
+      },
+    }
+  }
+
+  const startRoom = await post('/api/rooms')
+  assert.equal(startRoom.status, 201)
+  const host = startRoom.data
+  const join = await post('/api/rooms/' + host.roomId + '/join')
+  assert.equal(join.status, 201)
+  const guest = join.data
+  assert.equal((await post('/api/rooms/' + host.roomId + '/join')).status, 409)
+  const hostEvents = await subscribe(host)
+  const guestEvents = await subscribe(guest)
+  const send = (client, type, data = {}) => post(endpoint(client, 'command'), { id: randomUUID(), type, ...data })
+  const bothConnected = s => s.members.length === 2 && s.members.every(m => m.connected)
+  await hostEvents.until(bothConnected)
+  assert.equal((await send(guest, 'select', { gameId: 'chess' })).status, 403)
+  assert.equal((await send(host, 'select', { gameId: 'checkers' })).status, 200)
+  const firstSelection = await guestEvents.until(s => s.gameId === 'checkers')
+  assert.equal((await send(guest, 'ready', { value: true, selection: firstSelection.selection })).status, 200)
+  assert.equal((await send(host, 'start')).status, 409)
+  const chessSession = 'https://yandex.ru/games/app/shakhmaty-2d-igra-s-druziami-594807?test_session=example'
+  assert.equal((await send(host, 'select', { gameId: 'chess', sessionUrl: 'https://invalid.example/' })).status, 400)
+  assert.equal((await send(host, 'select', { gameId: 'chess', sessionUrl: chessSession })).status, 200)
+  const selected = await guestEvents.until(s => s.gameId === 'chess')
+  assert.equal(selected.members.some(m => m.ready), false)
+  assert.equal((await send(guest, 'ready', { value: true, selection: firstSelection.selection })).status, 409)
+
+  const lost = s => s.members.some(m => m.id === guest.memberId && !m.connected)
+  guestEvents.close()
+  await hostEvents.until(lost)
+  const reconnectStart = performance.now()
+  const restored = await subscribe(guest)
+  const restoredState = await restored.until(bothConnected)
+  console.log('Переподключение: снимок за ' + Math.round(performance.now() - reconnectStart) + ' мс')
+  assert.equal(restoredState.members.find(m => m.role === 'guest').id, guest.memberId)
+  assert.equal(restoredState.gameId, 'chess')
+  assert.ok(restoredState.log.some(entry => entry.name === 'reconnect' && entry.detail.offlineMs >= 0))
+
+  const readyData = { value: true, selection: restoredState.selection }
+  const ready = await Promise.all([send(host, 'ready', readyData), send(guest, 'ready', readyData)])
+  assert.deepEqual(ready.map(response => response.status), [200, 200])
+  const command = { id: randomUUID(), type: 'start' }
+  const starts = await Promise.all([post(endpoint(host, 'command'), command), post(endpoint(host, 'command'), command)])
+  assert.deepEqual(starts.map(r => r.data.duplicate).sort(), [false, true])
+  const [hostStart, guestStart] = await Promise.all([
+    hostEvents.until(s => s.log.at(-1).name === 'duplicate'),
+    restored.until(s => !!s.launch),
+  ])
+  assert.deepEqual(hostStart.launch, guestStart.launch)
+  assert.equal(hostStart.log.filter(entry => entry.name === 'start').length, 1)
+  assert.equal((await send(host, 'start')).status, 409)
+  for (const client of [host, guest]) {
+    const response = await fetch(origin + endpoint(client, 'launch') + '&id=' + hostStart.launch.id, { redirect: 'manual' })
+    assert.equal(response.status, 303)
+    assert.equal(response.headers.get('location'), chessSession)
+    await response.body.cancel()
+  }
+  assert.equal((await send(host, 'next')).status, 200)
+  const next = await restored.until(s => !s.launch)
+  assert.equal(next.members.length, 2)
+  assert.equal(next.members.some(m => m.ready), false)
+  assert.equal((await send(host, 'select', { gameId: 'tic' })).status, 200)
+  const nextGame = await restored.until(s => s.gameId === 'tic')
+  await Promise.all([host, guest].map(async client => {
+    assert.equal((await send(client, 'ready', { value: true, selection: nextGame.selection })).status, 200)
+  }))
+  assert.equal((await send(host, 'start')).status, 200)
+  const secondStart = await restored.until(s => !!s.launch)
+  assert.notEqual(secondStart.launch.id, hostStart.launch.id)
+  assert.deepEqual(secondStart.members.map(m => m.id), hostStart.members.map(m => m.id))
+  for (const client of [host, guest]) {
+    const response = await fetch(origin + endpoint(client, 'launch') + '&id=' + secondStart.launch.id, { redirect: 'manual' })
+    assert.equal(response.status, 303)
+    assert.equal(response.headers.get('location'), 'https://yandex.ru/games/app/krestiki-and-noliki-na-dvoikh-99563')
+    await response.body.cancel()
+  }
+})

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Играем вместе</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="site-header"><a href="/" class="brand">Играем вместе<span>.</span></a><span id="connection"></span></header>
+  <main id="main">
+    <div id="notice" role="alert" hidden></div>
+    <section id="entry" class="entry">
+      <span class="eyebrow" id="entry-label">Комната для друзей</span>
+      <h1 id="entry-title">Во что сыграем?</h1>
+      <p id="entry-text">Позови друга, выберите игру и начните вместе.</p>
+      <button id="enter" class="primary" disabled>Создать комнату</button>
+    </section>
+    <section id="room" hidden>
+      <div class="room-header">
+        <div><span class="eyebrow" id="room-code"></span><h1>Комната друзей</h1></div>
+        <button id="invite" class="secondary">Скопировать приглашение</button>
+      </div>
+      <div id="invite-fallback" hidden><label>Ссылка приглашения <input id="invite-url" readonly></label></div>
+      <div class="room-grid">
+        <section>
+          <h2>Каталог</h2>
+          <p class="muted" id="catalog-hint"></p>
+          <div id="catalog" class="catalog"></div>
+          <details id="deep-link" hidden>
+            <summary>Ссылка на общую партию</summary>
+            <form id="link-form" class="link-form">
+              <label for="session-url">Приглашение из выбранной игры</label>
+              <input id="session-url" type="url" placeholder="https://yandex.ru/games/…">
+              <button type="submit" class="secondary">Сохранить</button>
+            </form>
+          </details>
+          <section id="launch" class="launch" hidden>
+            <span class="eyebrow" id="launch-label">Совместный старт</span>
+            <h2 id="launch-title"></h2>
+            <p id="launch-description"></p>
+            <a id="open-game" class="primary" target="_blank" rel="noopener noreferrer">Открыть игру ↗</a>
+            <button id="next" class="secondary" hidden>Выбрать следующую игру</button>
+          </section>
+        </section>
+        <aside class="sidebar">
+          <h2>Участники</h2>
+          <ul id="members" class="members" aria-live="polite"></ul>
+          <div class="actions">
+            <p id="hint" class="muted" aria-live="polite"></p>
+            <button id="ready" class="secondary">Готов</button>
+            <button id="start" class="primary" hidden>Начать вместе</button>
+          </div>
+        </aside>
+      </div>
+      <details class="diagnostics" id="diagnostics">
+        <summary>Журнал событий</summary>
+        <div id="demo-controls" class="tools" hidden>
+          <button id="pause" class="secondary">Имитировать потерю связи</button>
+          <button id="replay" class="secondary" disabled>Повторить команду старта</button>
+          <p id="recovered" class="muted" aria-live="polite"></p>
+        </div>
+        <ol id="events" class="events" reversed></ol>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

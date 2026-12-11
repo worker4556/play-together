@@ -8,19 +8,19 @@
     "url": "https://yandex.ru/games/app/shakhmaty-2d-igra-s-druziami-594807"
   },
   {
-    "id": "checkers",
-    "title": "Шашки: мультиплеер",
-    "category": "Настольная",
-    "detail": "Открывается страница игры",
-    "symbol": "◉",
-    "url": "https://yandex.ru/games/app/shashki-multipleer-97858"
+    "id": "obby",
+    "title": "Обби: рисуй и прыгай",
+    "category": "Кооперативный паркур",
+    "detail": "Рисуйте платформы в сетевом режиме",
+    "symbol": "↗",
+    "url": "https://yandex.ru/games/app/obbi-onlain-s-druziami-risui-i-prygai-289722"
   },
   {
-    "id": "tic",
-    "title": "Крестики & Нолики",
-    "category": "Быстрая игра",
-    "detail": "Открывается страница игры",
-    "symbol": "×○",
-    "url": "https://yandex.ru/games/app/krestiki-and-noliki-na-dvoikh-99563"
+    "id": "tag",
+    "title": "Догонялки онлайн: Бомба 3D",
+    "category": "Динамичная аркада",
+    "detail": "Передавайте бомбу в онлайн-матче",
+    "symbol": "◈",
+    "url": "https://yandex.ru/games/app/dogonialki-onlain-bomba-3d-484846"
   }
 ]

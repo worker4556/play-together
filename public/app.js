@@ -34,8 +34,14 @@ function path(action) {
   return '/api/rooms/' + session.roomId + '/' + action + '?token=' + encodeURIComponent(session.token)
 }
 
+function roomUrl(path = '/') {
+  const url = new URL(path, location.origin)
+  url.searchParams.set('room', session.roomId)
+  return url.href
+}
+
 function inviteUrl() {
-  return new URL('/?room=' + session.roomId, location.origin).href
+  return roomUrl(state?.pilotEntry ?? '/')
 }
 
 function connectionLabel(label, live = false) {
@@ -146,6 +152,8 @@ function render() {
   byId('catalog-hint').textContent = host ? 'Выбор игры действует для всех в комнате.' : 'Игру выбирает ведущий.'
   byId('hint').textContent = hint
   byId('invite').hidden = !host
+  byId('invite').disabled = !connected
+  byId('invite-url').value = inviteUrl()
   byId('room-code').textContent = 'Комната ' + state.id.slice(0, 6).toUpperCase()
   byId('members').replaceChildren(...['host', 'guest'].map(role => memberRow(state.members.find(member => member.role === role), role, me)))
   byId('ready').hidden = !!state.launch
@@ -231,7 +239,7 @@ async function enterRoom() {
   try {
     session = await post(inviteRoom ? '/api/rooms/' + inviteRoom + '/join' : '/api/rooms')
     localStorage.setItem(roomKey(session.roomId), JSON.stringify(session))
-    history.replaceState(null, '', inviteUrl())
+    history.replaceState(null, '', roomUrl())
     showRoom()
   } catch (error) {
     notice(error.message)
@@ -254,7 +262,7 @@ async function submitFeedback(vote) {
 function showRoom() {
   byId('entry').hidden = true
   byId('room').hidden = false
-  byId('invite-url').value = inviteUrl()
+  byId('invite').disabled = true
   connect()
 }
 

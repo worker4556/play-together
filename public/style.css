@@ -69,7 +69,8 @@ h2 { font-size: 1.4rem; letter-spacing: -.04em; line-height: 1.15; }
   background: #e8e5db; font-family: system-ui, sans-serif; font-size: 1.5rem; font-weight: 750;
 }
 .game-symbol.chess { background: #e6dff6; }
-.game-symbol.checkers { background: #f8e4d7; }
+.game-symbol.obby { background: #f8e4d7; }
+.game-symbol.tag { background: #dbe9e8; }
 .game-copy { display: grid; gap: 2px; }
 .selected { font-size: .76rem; font-weight: 680; }
 .sidebar { background: #eeece2; border-radius: 12px; padding: 20px; align-self: start; }

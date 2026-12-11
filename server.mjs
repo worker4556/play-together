@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { performance } from 'node:perf_hooks'
@@ -16,6 +16,10 @@ const catalog = JSON.parse(assets.get('/catalog.json')[1])
 const games = new Map(catalog.map(game => [game.id, game]))
 const rooms = new Map()
 const demo = process.argv.includes('--demo')
+const pilotKey = process.env.PILOT_KEY
+if (pilotKey && !/^[A-Za-z0-9_-]{32,}$/.test(pilotKey)) throw new Error('PILOT_KEY must be a URL-safe random key.')
+const pilotEntry = pilotKey ? '/team/' + pilotKey : null
+const pilotCookie = pilotKey ? 'play_together_pilot=' + createHash('sha256').update(pilotKey).digest('hex') : null
 const startedAt = new Date().toISOString()
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value)
 
@@ -67,7 +71,7 @@ function publicState(room) {
     })),
     launch: room.launch,
     log: room.log.slice(-30),
-    demo,
+    demo, pilotEntry,
   }
 }
 
@@ -203,10 +207,27 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost')
     const path = url.pathname
     const method = req.method
+    if (pilotEntry && method === 'GET' && path === pilotEntry) {
+      const roomId = url.searchParams.get('room')
+      const target = validId(roomId) ? '/?room=' + roomId : '/'
+      res.writeHead(303, {
+        'Location': target,
+        'Set-Cookie': pilotCookie + '; Path=/; HttpOnly; Secure; SameSite=Lax',
+      })
+      return res.end()
+    }
+    if (pilotCookie && !req.headers.cookie?.split(';').some(cookie => cookie.trim() === pilotCookie)) {
+      if (method !== 'GET' || path.startsWith('/api/')) {
+        throw new RequestError(403, 'Откройте ссылку командного пилота.')
+      }
+      res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8' })
+      return res.end('<!doctype html><html lang="ru"><meta charset="utf-8"><title>Играем вместе</title><p>Откройте ссылку командного пилота или приглашение в комнату.</p>')
+    }
     if (method === 'GET' && path === '/api/analytics') {
       return json(res, 200, analyticsSnapshot(rooms, catalog, demo, startedAt))
     }
     if (method === 'POST' && path === '/api/rooms') {
+      if (pilotEntry && rooms.size >= 100) throw new RequestError(429, 'Пилот достиг лимита комнат.')
       const room = makeRoom()
       rooms.set(room.id, room)
       return json(res, 201, addMember(room, 'host'))

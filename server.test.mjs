@@ -5,9 +5,9 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { performance } from 'node:perf_hooks'
 
-test('двое, смена игр, потеря связи, общий запуск и повтор команды', { timeout: 20000 }, async t => {
+async function startServer(t, pilotKey = '') {
   const server = spawn(process.execPath, ['server.mjs', '--demo'], {
-    env: { ...process.env, PORT: '0' },
+    env: { ...process.env, PORT: '0', PILOT_KEY: pilotKey },
   })
   const controller = new AbortController()
   t.after(() => {
@@ -19,11 +19,38 @@ test('двое, смена игр, потеря связи, общий запу�
     once(server.stderr, 'data').then(([chunk]) => { throw new Error(chunk.toString()) }),
     once(server, 'exit').then(([code]) => { throw new Error('Сервер завершился с кодом ' + code) }),
   ])
-  const origin = startup.toString().match(/http:\/\/127\.0\.0\.1:\d+/)[0]
+  return { origin: startup.toString().match(/http:\/\/127\.0\.0\.1:\d+/)[0], signal: controller.signal }
+}
+
+test('командная ссылка открывает нужную комнату и аналитику', { timeout: 12000 }, async t => {
+  const key = randomUUID()
+  const { origin, signal } = await startServer(t, key)
+  const load = (path, options = {}) => fetch(origin + path, { redirect: 'manual', signal, ...options })
+  assert.equal((await load('/api/analytics')).status, 403)
+  assert.equal((await load('/team/' + randomUUID())).status, 403)
+  const entry = await load('/team/' + key)
+  assert.equal(entry.status, 303)
+  assert.equal(entry.headers.get('location'), '/')
+  const setCookie = entry.headers.get('set-cookie')
+  assert.match(setCookie, /; HttpOnly; Secure; SameSite=Lax/)
+  const headers = { 'Cookie': setCookie.split(';', 1)[0] }
+  const created = await load('/api/rooms', { method: 'POST', headers })
+  assert.equal(created.status, 201)
+  const { roomId } = await created.json()
+  const invited = await load('/team/' + key + '?room=' + roomId)
+  assert.equal(invited.status, 303)
+  assert.equal(invited.headers.get('location'), '/?room=' + roomId)
+  assert.equal((await load('/team/' + key + '?room=//example.com')).headers.get('location'), '/')
+  const report = await load('/api/analytics', { headers })
+  assert.equal((await report.json()).funnel.created, 1)
+})
+
+test('двое, смена игр, потеря связи, общий запуск и повтор команды', { timeout: 20000 }, async t => {
+  const { origin, signal } = await startServer(t)
 
   async function post(path, body = {}) {
     const response = await fetch(origin + path, {
-      method: 'POST', body: JSON.stringify(body), signal: controller.signal,
+      method: 'POST', body: JSON.stringify(body), signal,
     })
     return { status: response.status, data: await response.json() }
   }
@@ -33,7 +60,7 @@ test('двое, смена игр, потеря связи, общий запу�
   }
 
   async function analytics() {
-    const response = await fetch(origin + '/api/analytics', { signal: controller.signal })
+    const response = await fetch(origin + '/api/analytics', { signal })
     assert.equal(response.status, 200)
     return response.json()
   }
@@ -41,14 +68,14 @@ test('двое, смена игр, потеря связи, общий запу�
   async function subscribe(client) {
     const abort = new AbortController()
     const response = await fetch(origin + endpoint(client, 'events'), {
-      signal: AbortSignal.any([abort.signal, controller.signal]),
+      signal: AbortSignal.any([abort.signal, signal]),
     })
     assert.equal(response.status, 200)
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
     const queue = []
     let buffer = ''
     const pulse = setInterval(() => {
-      fetch(origin + endpoint(client, 'pulse'), { method: 'POST', signal: controller.signal }).catch(() => {})
+      fetch(origin + endpoint(client, 'pulse'), { method: 'POST', signal }).catch(() => {})
     }, 700)
     const close = () => {
       clearInterval(pulse)
@@ -80,7 +107,7 @@ test('двое, смена игр, потеря связи, общий запу�
   assert.deepEqual(empty.funnel, { created: 0, guestConnected: 0, bothReady: 0, started: 0, bothOpened: 0 })
   assert.equal(empty.medianFirstStartMs, null)
   assert.equal(empty.reliability.medianOfflineMs, null)
-  const page = await fetch(origin + '/analytics', { signal: controller.signal })
+  const page = await fetch(origin + '/analytics', { signal })
   assert.match(await page.text(), /От комнаты до игры/)
 
   assert.equal((await post('/api/rooms')).status, 201)
@@ -102,8 +129,8 @@ test('двое, смена игр, потеря связи, общий запу�
   const bothConnected = s => s.members.length === 2 && s.members.every(m => m.connected)
   await hostEvents.until(bothConnected)
   assert.equal((await send(guest, 'select', { gameId: 'chess' })).status, 403)
-  assert.equal((await send(host, 'select', { gameId: 'checkers' })).status, 200)
-  const firstSelection = await guestEvents.until(s => s.gameId === 'checkers')
+  assert.equal((await send(host, 'select', { gameId: 'obby' })).status, 200)
+  const firstSelection = await guestEvents.until(s => s.gameId === 'obby')
   assert.equal((await send(guest, 'ready', { value: true, selection: firstSelection.selection })).status, 200)
   assert.equal((await send(host, 'start')).status, 409)
   const chessSession = 'https://yandex.ru/games/app/shakhmaty-2d-igra-s-druziami-594807?test_session=example'
@@ -154,8 +181,8 @@ test('двое, смена игр, потеря связи, общий запу�
   const next = await restored.until(s => !s.launch)
   assert.equal(next.members.length, 2)
   assert.equal(next.members.some(m => m.ready), false)
-  assert.equal((await send(host, 'select', { gameId: 'tic' })).status, 200)
-  const nextGame = await restored.until(s => s.gameId === 'tic')
+  assert.equal((await send(host, 'select', { gameId: 'tag' })).status, 200)
+  const nextGame = await restored.until(s => s.gameId === 'tag')
   await Promise.all([host, guest].map(async client => {
     assert.equal((await send(client, 'ready', { value: true, selection: nextGame.selection })).status, 200)
   }))
@@ -168,7 +195,7 @@ test('двое, смена игр, потеря связи, общий запу�
   for (const client of [host, guest]) {
     const response = await fetch(origin + endpoint(client, 'launch') + '&id=' + secondStart.launch.id, { redirect: 'manual' })
     assert.equal(response.status, 303)
-    assert.equal(response.headers.get('location'), 'https://yandex.ru/games/app/krestiki-and-noliki-na-dvoikh-99563')
+    assert.equal(response.headers.get('location'), 'https://yandex.ru/games/app/dogonialki-onlain-bomba-3d-484846')
     await response.body.cancel()
   }
 
@@ -183,7 +210,7 @@ test('двое, смена игр, потеря связи, общий запу�
   assert.deepEqual(report.games.map(({ id, selectedRooms, starts, withSessionLink, bothOpened, easy, difficult }) =>
     [id, selectedRooms, starts, withSessionLink, bothOpened, easy, difficult]), [
     ['chess', 1, 1, 1, 1, 1, 1],
-    ['checkers', 1, 0, 0, 0, 0, 0],
-    ['tic', 1, 1, 0, 1, 1, 0],
+    ['obby', 1, 0, 0, 0, 0, 0],
+    ['tag', 1, 1, 0, 1, 1, 0],
   ])
 })

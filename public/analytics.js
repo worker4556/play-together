@@ -7,7 +7,7 @@ const stages = [
   ['guestConnected', 'Друг подключился'],
   ['bothReady', 'Оба отметились готовыми'],
   ['started', 'Начали вместе'],
-  ['bothOpened', 'Оба перешли к игре'],
+  ['bothPlayed', 'Оба сделали ход в игре'],
 ]
 
 function element(tag, className, text) {
@@ -44,8 +44,7 @@ function gameCard(game) {
   const rows = [
     ['Комнат выбрали игру', game.selectedRooms],
     ['Совместных стартов', game.starts],
-    ['Стартов со ссылкой партии', game.withSessionLink],
-    ['Стартов с переходом обоих', game.bothOpened],
+    ['Раундов с участием обоих', game.bothPlayed],
   ]
   for (const [label, value] of rows) {
     const metric = element('div')
@@ -69,6 +68,7 @@ function render(snapshot) {
     ? number.format(funnel.started) + ' из ' + number.format(funnel.created)
     : 'Комнат пока нет'
   byId('time-to-start').textContent = duration(snapshot.medianFirstStartMs)
+  byId('continued').textContent = number.format(snapshot.continuedRooms)
   byId('recovery').textContent = number.format(reliability.recovered) + ' из ' + number.format(reliability.disconnects)
   byId('time-offline').textContent = duration(reliability.medianOfflineMs)
   byId('duplicates').textContent = number.format(reliability.ignoredRepeats)

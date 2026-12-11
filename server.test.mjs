@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { performance } from 'node:perf_hooks'
+import { advanceRound, createRound, playAction } from './arcade.mjs'
 
 async function startServer(t, pilotKey = '') {
   const server = spawn(process.execPath, ['server.mjs', '--demo'], {
@@ -45,7 +46,7 @@ test('командная ссылка открывает нужную комна
   assert.equal((await report.json()).funnel.created, 1)
 })
 
-test('двое, смена игр, потеря связи, общий запуск и повтор команды', { timeout: 20000 }, async t => {
+test('двое, смена игр, потеря связи, общий запуск и повтор команды', { timeout: 40000 }, async t => {
   const { origin, signal } = await startServer(t)
 
   async function post(path, body = {}) {
@@ -104,7 +105,7 @@ test('двое, смена игр, потеря связи, общий запу�
   }
 
   const empty = await analytics()
-  assert.deepEqual(empty.funnel, { created: 0, guestConnected: 0, bothReady: 0, started: 0, bothOpened: 0 })
+  assert.deepEqual(empty.funnel, { created: 0, guestConnected: 0, bothReady: 0, started: 0, bothPlayed: 0 })
   assert.equal(empty.medianFirstStartMs, null)
   assert.equal(empty.reliability.medianOfflineMs, null)
   const page = await fetch(origin + '/analytics', { signal })
@@ -128,15 +129,13 @@ test('двое, смена игр, потеря связи, общий запу�
   const send = (client, type, data = {}) => post(endpoint(client, 'command'), { id: randomUUID(), type, ...data })
   const bothConnected = s => s.members.length === 2 && s.members.every(m => m.connected)
   await hostEvents.until(bothConnected)
-  assert.equal((await send(guest, 'select', { gameId: 'chess' })).status, 403)
-  assert.equal((await send(host, 'select', { gameId: 'obby' })).status, 200)
-  const firstSelection = await guestEvents.until(s => s.gameId === 'obby')
+  assert.equal((await send(guest, 'select', { gameId: 'slash' })).status, 403)
+  assert.equal((await send(host, 'select', { gameId: 'flight' })).status, 200)
+  const firstSelection = await guestEvents.until(s => s.gameId === 'flight')
   assert.equal((await send(guest, 'ready', { value: true, selection: firstSelection.selection })).status, 200)
   assert.equal((await send(host, 'start')).status, 409)
-  const chessSession = 'https://yandex.ru/games/app/shakhmaty-2d-igra-s-druziami-594807?test_session=example'
-  assert.equal((await send(host, 'select', { gameId: 'chess', sessionUrl: 'https://invalid.example/' })).status, 400)
-  assert.equal((await send(host, 'select', { gameId: 'chess', sessionUrl: chessSession })).status, 200)
-  const selected = await guestEvents.until(s => s.gameId === 'chess')
+  assert.equal((await send(host, 'select', { gameId: 'slash' })).status, 200)
+  const selected = await guestEvents.until(s => s.gameId === 'slash')
   assert.equal(selected.members.some(m => m.ready), false)
   assert.equal((await send(guest, 'ready', { value: true, selection: firstSelection.selection })).status, 409)
 
@@ -148,7 +147,7 @@ test('двое, смена игр, потеря связи, общий запу�
   const restoredState = await restored.until(bothConnected)
   console.log('Переподключение: снимок за ' + Math.round(performance.now() - reconnectStart) + ' мс')
   assert.equal(restoredState.members.find(m => m.role === 'guest').id, guest.memberId)
-  assert.equal(restoredState.gameId, 'chess')
+  assert.equal(restoredState.gameId, 'slash')
   assert.ok(restoredState.log.some(entry => entry.name === 'reconnect' && entry.detail.offlineMs >= 0))
 
   const readyData = { value: true, selection: restoredState.selection }
@@ -168,21 +167,29 @@ test('двое, смена игр, потеря связи, общий запу�
   assert.equal((await send(host, 'feedback', firstVote)).status, 200)
   assert.equal((await send(host, 'feedback', { ...firstVote, vote: 'difficult' })).status, 409)
   assert.equal((await send(guest, 'feedback', { ...firstVote, vote: 'difficult' })).status, 200)
-  for (const client of [host, guest]) {
-    const response = await fetch(origin + endpoint(client, 'launch') + '&id=' + hostStart.launch.id, { redirect: 'manual' })
-    assert.equal(response.status, 303)
-    assert.equal(response.headers.get('location'), chessSession)
-    await response.body.cancel()
-  }
-  const repeatedOpen = await fetch(origin + endpoint(guest, 'launch') + '&id=' + hostStart.launch.id, { redirect: 'manual' })
-  assert.equal(repeatedOpen.status, 303)
-  await repeatedOpen.body.cancel()
+  assert.equal((await send(host, 'next')).status, 409)
+  await new Promise(resolve => setTimeout(resolve, hostStart.round.startsAt - Date.now() + 1250))
+  const slashTargets = hostStart.round.board.map(target => target.slot)
+  const act = (client, snapshot, slot) => send(client, 'arcade', {
+    launchId: snapshot.launch.id, wave: snapshot.round.wave, slot,
+  })
+  assert.equal((await act(host, hostStart, slashTargets[0])).data.accepted, true)
+  assert.equal((await act(guest, guestStart, slashTargets[0])).data.accepted, false)
+  assert.equal((await act(guest, guestStart, slashTargets[1])).data.accepted, true)
+  const played = await restored.until(s => s.round.scores.host === 1 && s.round.scores.guest === 1)
+  assert.equal(played.launch.id, hostStart.launch.id)
+  const finished = await hostEvents.until(s => s.round.finished)
+  assert.equal(finished.log.at(-1).name, 'finish')
+
   assert.equal((await send(host, 'next')).status, 200)
   const next = await restored.until(s => !s.launch)
   assert.equal(next.members.length, 2)
+  assert.equal(next.chooser, 'guest')
+  assert.equal(next.gameId, null)
   assert.equal(next.members.some(m => m.ready), false)
-  assert.equal((await send(host, 'select', { gameId: 'tag' })).status, 200)
-  const nextGame = await restored.until(s => s.gameId === 'tag')
+  assert.equal((await send(host, 'select', { gameId: 'pulse' })).status, 403)
+  assert.equal((await send(guest, 'select', { gameId: 'pulse' })).status, 200)
+  const nextGame = await restored.until(s => s.gameId === 'pulse')
   await Promise.all([host, guest].map(async client => {
     assert.equal((await send(client, 'ready', { value: true, selection: nextGame.selection })).status, 200)
   }))
@@ -192,25 +199,39 @@ test('двое, смена игр, потеря связи, общий запу�
   assert.deepEqual(secondStart.members.map(m => m.id), hostStart.members.map(m => m.id))
   assert.equal((await send(guest, 'feedback', firstVote)).status, 409)
   assert.equal((await send(guest, 'feedback', { launchId: secondStart.launch.id, vote: 'easy' })).status, 200)
-  for (const client of [host, guest]) {
-    const response = await fetch(origin + endpoint(client, 'launch') + '&id=' + secondStart.launch.id, { redirect: 'manual' })
-    assert.equal(response.status, 303)
-    assert.equal(response.headers.get('location'), 'https://yandex.ru/games/app/dogonialki-onlain-bomba-3d-484846')
-    await response.body.cancel()
-  }
+  await new Promise(resolve => setTimeout(resolve, secondStart.round.startsAt - Date.now() + 100))
+  const pulseTargets = secondStart.round.board.filter(target => target.value > 0)
+  assert.equal((await act(host, secondStart, pulseTargets[0].slot)).data.accepted, true)
+  assert.equal((await act(guest, secondStart, pulseTargets[1].slot)).data.accepted, true)
 
   const report = await analytics()
-  assert.deepEqual(report.funnel, { created: 3, guestConnected: 2, bothReady: 1, started: 1, bothOpened: 1 })
+  assert.deepEqual(report.funnel, { created: 3, guestConnected: 2, bothReady: 1, started: 1, bothPlayed: 1 })
   assert.equal(report.demo, true)
+  assert.equal(report.continuedRooms, 1)
   assert.ok(report.medianFirstStartMs >= 0)
   assert.equal(report.reliability.disconnects, 1)
   assert.equal(report.reliability.recovered, 1)
   assert.equal(report.reliability.ignoredRepeats, 1)
   assert.equal(report.reliability.medianOfflineMs, restoredState.log.find(entry => entry.name === 'reconnect').detail.offlineMs)
-  assert.deepEqual(report.games.map(({ id, selectedRooms, starts, withSessionLink, bothOpened, easy, difficult }) =>
-    [id, selectedRooms, starts, withSessionLink, bothOpened, easy, difficult]), [
-    ['chess', 1, 1, 1, 1, 1, 1],
-    ['obby', 1, 0, 0, 0, 0, 0],
-    ['tag', 1, 1, 0, 1, 1, 0],
+  assert.deepEqual(report.games.map(({ id, selectedRooms, starts, bothPlayed, easy, difficult }) =>
+    [id, selectedRooms, starts, bothPlayed, easy, difficult]), [
+    ['slash', 1, 1, 1, 1, 1],
+    ['pulse', 1, 1, 1, 1, 0],
+    ['flight', 1, 0, 0, 0, 0],
   ])
+})
+
+test('полёт оценивает выбранный коридор для каждого игрока на границе волны', () => {
+  const first = () => 0
+  const round = createRound('flight', 100, first)
+  assert.equal(playAction(round, 'host', 0, 1, round.startsAt - 1), false)
+  assert.equal(playAction(round, 'host', 0, 1, round.startsAt), true)
+  assert.equal(playAction(round, 'guest', 0, 0, round.startsAt), true)
+  const boundary = round.waveEndsAt
+  assert.equal(advanceRound(round, boundary, ['host', 'guest'], first), true)
+  assert.deepEqual(round.scores, { host: 1, guest: 0 })
+  assert.equal(playAction(round, 'host', 0, 1, boundary), false)
+  assert.equal(playAction(round, 'guest', 1, 2, boundary), true)
+  advanceRound(round, round.waveEndsAt, ['host'], first)
+  assert.deepEqual(round.scores, { host: 1, guest: 0 })
 })

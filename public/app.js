@@ -1,3 +1,5 @@
+import { showArcade } from './arcade.js'
+
 const byId = id => document.getElementById(id)
 const inviteRoom = new URL(location.href).searchParams.get('room')
 const roomKey = id => 'play-together:room:' + id
@@ -67,12 +69,6 @@ function connect() {
       recoveringAt = undefined
     }
     render()
-    if (!state.launch || state.demo) return
-    const launchKey = 'play-together:opened:' + state.launch.id
-    if (sessionStorage.getItem(launchKey)) return
-    sessionStorage.setItem(launchKey, '1')
-    // Same-tab navigation works even on a server event without a browser gesture.
-    location.assign(launchUrl())
   }
   connection.onerror = () => {
     if (connection !== stream) return
@@ -91,8 +87,11 @@ function connect() {
   pulse = setInterval(ping, 1000)
 }
 
-function launchUrl() {
-  return path('launch') + '&id=' + encodeURIComponent(state.launch.id)
+function arcadeInput(wave, slot) {
+  if (!connected || !state.round || state.round.finished) return
+  post(path('command'), {
+    id: crypto.randomUUID(), type: 'arcade', launchId: state.launch.id, wave, slot,
+  }).catch(() => {})
 }
 
 async function command(body, replay = false) {
@@ -128,9 +127,10 @@ function render() {
   if (!state) return
   const me = state.members.find(member => member.id === session.memberId)
   const host = me.role === 'host'
+  const chooser = me.role === state.chooser
   const bothReady = state.members.length === 2 && state.members.every(member => member.connected && member.ready)
-  const editable = connected && host && !state.launch && !pending
-  const hint = nextStep(host, bothReady)
+  const editable = connected && chooser && !state.launch && !pending
+  const hint = nextStep(host, chooser, bothReady)
   const focusedGame = document.activeElement?.dataset.game
   const catalogButtons = games.map(game => {
     const selected = state.gameId === game.id
@@ -149,7 +149,8 @@ function render() {
   })
   byId('catalog').replaceChildren(...catalogButtons)
   if (focusedGame && editable) catalogButtons.find(button => button.dataset.game === focusedGame)?.focus({ preventScroll: true })
-  byId('catalog-hint').textContent = host ? 'Выбор игры действует для всех в комнате.' : 'Игру выбирает ведущий.'
+  byId('game-selection').hidden = !!state.launch
+  byId('catalog-hint').textContent = chooser ? 'Сейчас ваш ход выбрать игру.' : 'Следующую игру выбирает напарник.'
   byId('hint').textContent = hint
   byId('invite').hidden = !host
   byId('invite').disabled = !connected
@@ -161,23 +162,17 @@ function render() {
   byId('ready').textContent = me.ready ? 'Снять готовность' : 'Готов'
   byId('start').hidden = !host || !!state.launch
   byId('start').disabled = !connected || pending || !bothReady
-  byId('next').hidden = !host
+  byId('next').hidden = !host || !state.round?.finished
+  byId('next').textContent = state.chooser === 'host' ? 'Передать выбор другу' : 'Вернуть выбор ведущему'
   byId('next').disabled = !connected || pending
-  byId('deep-link').hidden = !host || !state.gameId || !!state.launch
-  byId('session-url').disabled = !editable
-  byId('link-form').querySelector('button').disabled = !editable
-  if (byId('session-url').dataset.selection !== String(state.selection)) {
-    byId('session-url').value = state.sessionUrl ?? ''
-    byId('session-url').dataset.selection = String(state.selection)
-  }
   byId('launch').hidden = !state.launch
+  showArcade(state, me.role, connected, arcadeInput)
   if (state.launch) {
+    const game = games.find(game => game.id === state.launch.gameId)
     byId('launch-label').textContent = 'Старт ' + state.launch.id.slice(0, 8).toUpperCase()
-    byId('launch-title').textContent = games.find(game => game.id === state.launch.gameId).title
-    byId('launch-description').textContent = state.sessionUrl
-      ? 'У обоих игроков одна ссылка на партию.'
-      : 'У обоих игроков одна страница каталога. Для общей партии может понадобиться приглашение внутри игры.'
-    byId('open-game').href = launchUrl()
+    byId('launch-title').textContent = game.title
+    byId('launch-description').textContent = game.controls
+    byId('feedback').hidden = !state.round.finished
     const voted = localStorage.getItem(feedbackKey()) === state.launch.id
     byId('feedback-controls').hidden = voted
     byId('feedback-saved').hidden = !voted
@@ -195,10 +190,12 @@ function render() {
   }))
 }
 
-function nextStep(host, bothReady) {
+function nextStep(host, chooser, bothReady) {
   if (!connected) return 'Дождитесь восстановления связи.'
-  if (state.launch) return 'Оба получили один запуск.'
-  if (!state.gameId) return host ? 'Выберите игру.' : 'Дождитесь выбора игры.'
+  if (state.launch) return state.round.finished
+    ? (host ? 'Передайте ход выбора следующему игроку.' : 'Ведущий передаст ход выбора.')
+    : 'Сыграйте на общий результат.'
+  if (!state.gameId) return chooser ? 'Выберите игру.' : 'Дождитесь выбора игры.'
   if (bothReady) return host ? 'Оба готовы. Можно начинать.' : 'Оба готовы. Ведущий запустит игру.'
   if (state.members.length < 2) return 'Откройте ссылку приглашения во втором профиле.'
   if (state.members.some(member => !member.connected)) return 'Ждём восстановления связи у игрока.'
@@ -224,11 +221,12 @@ function eventLabel({ name, role, detail }) {
     case 'connect': return label + ' подключился'
     case 'disconnect': return label + ' потерял связь'
     case 'reconnect': return label + ' вернулся · ' + detail.offlineMs + ' мс вне комнаты'
-    case 'select': return 'Выбор · ' + games.find(game => game.id === detail.gameId).title + (detail.hasSession ? ' · есть ссылка партии' : '')
+    case 'select': return label + ' выбрал игру · ' + games.find(game => game.id === detail.gameId).title
     case 'ready': return label + (detail.value ? ' готов' : ' снял готовность')
     case 'start': return 'Совместный старт · ' + detail.launchId.slice(0, 8).toUpperCase()
+    case 'finish': return 'Раунд завершён · командный счёт ' + detail.score
     case 'duplicate': return 'Повтор команды обработан без нового действия · ' + detail.type
-    case 'next': return 'Возврат в комнату'
+    case 'next': return 'Выбор передан · ' + (detail.chooser === 'guest' ? 'другу' : 'ведущему')
     default: return name
   }
 }
@@ -284,10 +282,6 @@ byId('start').onclick = () => command({ type: 'start' })
 byId('feedback-easy').onclick = () => submitFeedback('easy')
 byId('feedback-difficult').onclick = () => submitFeedback('difficult')
 byId('next').onclick = () => command({ type: 'next' })
-byId('link-form').onsubmit = event => {
-  event.preventDefault()
-  command({ type: 'select', gameId: state.gameId, sessionUrl: byId('session-url').value.trim() })
-}
 byId('replay').onclick = () => command(lastStart, true)
 byId('pause').onclick = () => {
   if (paused) {

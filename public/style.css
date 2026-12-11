@@ -68,9 +68,6 @@ h2 { font-size: 1.4rem; letter-spacing: -.04em; line-height: 1.15; }
   display: grid; place-items: center; width: 46px; height: 46px; border-radius: 7px;
   background: #e8e5db; font-family: system-ui, sans-serif; font-size: 1.5rem; font-weight: 750;
 }
-.game-symbol.chess { background: #e6dff6; }
-.game-symbol.obby { background: #f8e4d7; }
-.game-symbol.tag { background: #dbe9e8; }
 .game-copy { display: grid; gap: 2px; }
 .selected { font-size: .76rem; font-weight: 680; }
 .sidebar { background: #eeece2; border-radius: 12px; padding: 20px; align-self: start; }
@@ -85,9 +82,6 @@ h2 { font-size: 1.4rem; letter-spacing: -.04em; line-height: 1.15; }
 .actions p { flex-basis: 100%; min-height: 1.5em; }
 details { margin-top: 15px; }
 summary { font-weight: 680; font-size: .88rem; width: fit-content; max-width: 100%; }
-.link-form { display: grid; gap: 8px; margin-top: 8px; }
-.link-form label { font-size: .82rem; }
-.link-form button { justify-self: start; }
 input { width: 100%; padding: 8px 10px; border: 1px solid var(--stroke); border-radius: 6px; background: var(--white); }
 .launch { background: #eef6cd; margin-top: 18px; border-radius: 11px; padding: 16px; }
 .launch h2, .launch p { margin: 6px 0 10px; }
@@ -135,3 +129,59 @@ input { width: 100%; padding: 8px 10px; border: 1px solid var(--stroke); border-
   .analytics-grid, .game-results-grid { grid-template-columns: 1fr; }
   .header-actions { gap: 8px; }
 }
+
+.game-symbol.slash { background: #ece2fa; color: #4a286b; }
+.game-symbol.pulse { background: #f8e1d8; color: #8a2d43; }
+.game-symbol.flight { background: #dbe9f2; color: #235471; }
+.launch { margin-top: 0; background: #efede3; }
+.arcade { margin: 16px 0 8px; border-radius: 10px; padding: 12px; background: #1c2230; color: #f8f7f2; }
+.arcade-status, .arcade-score { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; font-size: .85rem; }
+.arcade-status strong, .arcade-score strong { font-variant-numeric: tabular-nums; }
+.arcade-timer { height: 5px; margin: 6px 0 10px; background: #424b59; border-radius: 3px; overflow: hidden; }
+.arcade-timer span { display: block; height: 100%; background: #dbfa72; }
+.arcade-board { display: grid; gap: 6px; }
+.pulse-board { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.arcade-cell {
+  position: relative; min-height: 58px; color: #f8f7f2; background: #293244; padding: 0;
+  border: 1px solid #495368; border-radius: 6px; overflow: hidden;
+}
+.arcade-cell:not(:disabled):hover, .arcade-cell[aria-pressed=true] { border-color: #dbfa72; }
+.arcade-cell:focus-visible { outline-color: #dbfa72; }
+.arcade-key { position: absolute; top: 4px; left: 7px; font-size: .78rem; color: #d2dae8; }
+.pulse-board .arcade-marker {
+  position: absolute; width: 27px; height: 27px; border: 3px solid #dbfa72;
+  border-radius: 100%; left: 50%; top: 50%; transform: translate(-50%, -50%); display: none;
+}
+.pulse-board .target .arcade-marker { display: block; }
+.pulse-board .bonus .arcade-marker { border-color: #ffe091; border-radius: 5px; transform: translate(-50%, -50%) rotate(45deg); }
+.pulse-board .decoy .arcade-marker { border-radius: 0; border-style: dashed; border-color: #f5a6bd; }
+.pulse-board .cleared .arcade-marker { opacity: .27; }
+.hit-host { background: #3b4833; }
+.hit-guest { background: #343655; }
+.slash-board .arcade-cell { min-height: 48px; }
+.slash-board .arcade-cell::after {
+  content: ''; position: absolute; inset: 0 auto 0 10%; width: 40%;
+  border: solid #899662; border-width: 0 1px; background: #303944;
+}
+.slash-board.in-range .arcade-cell::after { background: #394b39; }
+.slash-board .arcade-marker {
+  display: none; position: absolute; z-index: 1; top: 50%; left: calc(92% - var(--travel, 0) * 79%);
+  background: #dbfa72; width: 23px; height: 17px; transform: translate(-50%, -50%) skewX(-22deg);
+}
+.slash-board .target:not(.cleared) .arcade-marker { display: block; }
+.flight-board .arcade-cell::before {
+  content: ''; position: absolute; inset: 48% 5% auto 5%; border-top: 2px dashed #647187;
+}
+.flight-board .blocked .arcade-marker {
+  position: absolute; z-index: 1; top: 0; bottom: 0; width: 13px;
+  left: calc(94% - var(--travel, 0) * 67%); background: #f2a27b; border-radius: 3px;
+}
+.aircraft { position: absolute; z-index: 2; display: none; width: 22px; height: 19px; clip-path: polygon(0 0, 100% 50%, 0 100%, 21% 50%); }
+.aircraft.host { background: #dbfa72; left: 18%; top: 21%; }
+.aircraft.guest { background: #c3b2ff; left: 23%; bottom: 17%; }
+.host-lane .aircraft.host, .guest-lane .aircraft.guest { display: block; }
+.arcade-score { margin-top: 8px; }
+.score-mark { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.score-mark.host { background: #dbfa72; }
+.score-mark.guest { background: #c3b2ff; }
+.arcade-result { font-weight: 700; }

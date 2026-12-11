@@ -28,24 +28,31 @@
       <div id="invite-fallback" hidden><label>Ссылка приглашения <input id="invite-url" readonly></label></div>
       <div class="room-grid">
         <section>
+          <div id="game-selection">
           <h2>Каталог</h2>
           <p class="muted" id="catalog-hint"></p>
           <div id="catalog" class="catalog"></div>
-          <details id="deep-link" hidden>
-            <summary>Ссылка на общую партию</summary>
-            <form id="link-form" class="link-form">
-              <label for="session-url">Приглашение из выбранной игры</label>
-              <input id="session-url" type="url" placeholder="https://yandex.ru/games/…">
-              <button type="submit" class="secondary">Сохранить</button>
-            </form>
-          </details>
+          </div>
           <section id="launch" class="launch" hidden>
             <span class="eyebrow" id="launch-label">Совместный старт</span>
             <h2 id="launch-title"></h2>
             <p id="launch-description"></p>
-            <a id="open-game" class="primary" target="_blank" rel="noopener noreferrer">Открыть игру ↗</a>
-            <button id="next" class="secondary" hidden>Выбрать следующую игру</button>
-            <div class="feedback">
+            <div id="arcade" class="arcade" hidden>
+              <div class="arcade-status">
+                <span id="arcade-wave"></span>
+                <strong id="arcade-clock"></strong>
+              </div>
+              <div class="arcade-timer" aria-hidden="true"><span id="arcade-timer-bar"></span></div>
+              <div id="arcade-board" class="arcade-board" aria-label="Игровое поле"></div>
+              <div class="arcade-score">
+                <span><i class="score-mark host"></i> Ведущий <strong id="arcade-host">0</strong></span>
+                <span><i class="score-mark guest"></i> Друг <strong id="arcade-guest">0</strong></span>
+                <span id="arcade-goal"></span>
+              </div>
+            </div>
+            <p id="arcade-result" class="arcade-result" role="status" hidden></p>
+            <button id="next" class="secondary" hidden>Передать выбор</button>
+            <div class="feedback" id="feedback" hidden>
               <div id="feedback-controls" role="group" aria-labelledby="feedback-label">
                 <p id="feedback-label">Удобно было начать вместе?</p>
                 <button class="secondary" id="feedback-easy">Да</button>

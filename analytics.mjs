@@ -4,7 +4,9 @@ export function createRoomAnalytics(now) {
     guestConnected: false,
     bothReady: false,
     firstStartMs: null,
-    bothOpened: false,
+    bothPlayed: false,
+    continued: false,
+    firstGame: null,
     pendingDisconnects: new Set(),
     disconnects: 0,
     recoveries: [],
@@ -16,7 +18,7 @@ export function createRoomAnalytics(now) {
 function gameStats(stats, id) {
   if (!stats.games.has(id)) {
     stats.games.set(id, {
-      selected: false, starts: 0, withSessionLink: 0, bothOpened: 0, easy: 0, difficult: 0,
+      selected: false, starts: 0, bothPlayed: 0, easy: 0, difficult: 0,
     })
   }
   return stats.games.get(id)
@@ -38,9 +40,10 @@ export function recordRoomEvent(room, name, role, detail, now) {
       break
     case 'start': {
       stats.firstStartMs ??= Math.round(now - stats.createdAt)
+      stats.firstGame ??= detail.gameId
+      if (stats.firstGame !== detail.gameId) stats.continued = true
       const game = gameStats(stats, detail.gameId)
       game.starts += 1
-      if (room.sessionUrl) game.withSessionLink += 1
       break
     }
     case 'disconnect':
@@ -58,12 +61,12 @@ export function recordRoomEvent(room, name, role, detail, now) {
   }
 }
 
-export function recordLaunchOpen(room, role) {
-  if (room.launchOpens.size === 2) return
-  room.launchOpens.add(role)
-  if (room.launchOpens.size < 2) return
-  room.analytics.bothOpened = true
-  gameStats(room.analytics, room.launch.gameId).bothOpened += 1
+export function recordPlay(room, role) {
+  if (room.roundPlayers.size === 2) return
+  room.roundPlayers.add(role)
+  if (room.roundPlayers.size < 2) return
+  room.analytics.bothPlayed = true
+  gameStats(room.analytics, room.launch.gameId).bothPlayed += 1
 }
 
 export function recordFeedback(room, vote) {
@@ -78,12 +81,13 @@ function median(values) {
 }
 
 export function analyticsSnapshot(rooms, catalog, demo, startedAt) {
-  const funnel = { created: rooms.size, guestConnected: 0, bothReady: 0, started: 0, bothOpened: 0 }
+  const funnel = { created: rooms.size, guestConnected: 0, bothReady: 0, started: 0, bothPlayed: 0 }
+  let continuedRooms = 0
   const durations = []
   const outages = []
   const reliability = { disconnects: 0, recovered: 0, medianOfflineMs: null, ignoredRepeats: 0 }
   const games = catalog.map(({ id, title }) => ({
-    id, title, selectedRooms: 0, starts: 0, withSessionLink: 0, bothOpened: 0, easy: 0, difficult: 0,
+    id, title, selectedRooms: 0, starts: 0, bothPlayed: 0, easy: 0, difficult: 0,
   }))
   for (const { analytics: stats } of rooms.values()) {
     if (stats.guestConnected) funnel.guestConnected += 1
@@ -92,7 +96,8 @@ export function analyticsSnapshot(rooms, catalog, demo, startedAt) {
       funnel.started += 1
       durations.push(stats.firstStartMs)
     }
-    if (stats.bothOpened) funnel.bothOpened += 1
+    if (stats.bothPlayed) funnel.bothPlayed += 1
+    if (stats.continued) continuedRooms += 1
     reliability.disconnects += stats.disconnects
     reliability.recovered += stats.recoveries.length
     reliability.ignoredRepeats += stats.ignoredRepeats
@@ -102,8 +107,7 @@ export function analyticsSnapshot(rooms, catalog, demo, startedAt) {
       if (!recorded) continue
       if (recorded.selected) game.selectedRooms += 1
       game.starts += recorded.starts
-      game.withSessionLink += recorded.withSessionLink
-      game.bothOpened += recorded.bothOpened
+      game.bothPlayed += recorded.bothPlayed
       game.easy += recorded.easy
       game.difficult += recorded.difficult
     }
@@ -111,6 +115,6 @@ export function analyticsSnapshot(rooms, catalog, demo, startedAt) {
   reliability.medianOfflineMs = median(outages)
   return {
     startedAt, updatedAt: new Date().toISOString(), demo, funnel,
-    medianFirstStartMs: median(durations), reliability, games,
+    medianFirstStartMs: median(durations), continuedRooms, reliability, games,
   }
 }

@@ -24,7 +24,7 @@
           <h2 id="funnel-heading">От комнаты до игры</h2>
           <p class="muted">Уникальные комнаты. Повторные старты остаются в разбивке по играм.</p>
           <ol id="funnel" class="funnel"></ol>
-          <p class="muted">Переход в игру засчитывается, когда сервер направил обоих на страницу игры или партии. Матчи внутри игр здесь не измеряются.</p>
+          <p class="muted">Последний этап засчитывается, когда оба сделали игровое действие в одном раунде.</p>
         </section>
         <aside class="summary-panel" aria-label="Ключевые показатели">
           <div class="summary-main">
@@ -33,6 +33,7 @@
             <span id="conversion-context"></span>
           </div>
           <dl>
+            <div><dt>Сменили игру тем же составом</dt><dd id="continued"></dd></div>
             <div><dt>Медиана до первого старта</dt><dd id="time-to-start"></dd></div>
             <div><dt>Возвраты после отключения до старта</dt><dd id="recovery"></dd></div>
             <div><dt>Медиана времени вне комнаты</dt><dd id="time-offline"></dd></div>

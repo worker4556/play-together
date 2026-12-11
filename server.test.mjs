@@ -49,7 +49,7 @@ test('командная ссылка открывает нужную комна
   assert.equal((await report.json()).funnel.created, 1)
 })
 
-test('двое, смена игр, потеря связи, общий запуск и повтор команды', { timeout: 40000 }, async t => {
+test('два игрока проходят три игры, восстанавливают связь и передают выбор', { timeout: 60000 }, async t => {
   const { origin, signal } = await startServer(t)
 
   async function post(path, body = {}) {
@@ -212,6 +212,31 @@ test('двое, смена игр, потеря связи, общий запу�
   const pulseTargets = secondStart.round.board.filter(target => target.value > 0)
   assert.equal((await act(host, secondStart, pulseTargets[0].slot)).data.accepted, true)
   assert.equal((await act(guest, secondStart, pulseTargets[1].slot)).data.accepted, true)
+  await restored.until(s => s.round.scores.host > 0 && s.round.scores.guest > 0)
+  await hostEvents.until(s => s.launch?.id === secondStart.launch.id && s.round.finished)
+
+  assert.equal((await send(host, 'next')).status, 200)
+  const lastChoice = await restored.until(s => !s.launch)
+  assert.equal(lastChoice.chooser, 'host')
+  assert.equal((await send(host, 'select', { gameId: 'flight' })).status, 200)
+  const flightSelected = await restored.until(s => s.gameId === 'flight')
+  await Promise.all([host, guest].map(async client => {
+    assert.equal((await send(client, 'ready', { value: true, selection: flightSelected.selection })).status, 200)
+  }))
+  assert.equal((await send(host, 'start')).status, 200)
+  const [hostFlight, guestFlight] = await Promise.all([
+    hostEvents.until(s => s.launch?.gameId === 'flight'),
+    restored.until(s => s.launch?.gameId === 'flight'),
+  ])
+  assert.equal(hostFlight.launch.id, guestFlight.launch.id)
+  assert.deepEqual(guestFlight.members.map(m => m.id), hostStart.members.map(m => m.id))
+  await new Promise(resolve => setTimeout(resolve, hostFlight.round.startsAt - Date.now() + 100))
+  const freeLane = [0, 1, 2].find(lane => !hostFlight.round.board.includes(lane))
+  assert.equal((await act(host, hostFlight, freeLane)).data.accepted, true)
+  assert.equal((await act(guest, guestFlight, freeLane)).data.accepted, true)
+  const bothScored = s => s.launch?.id === hostFlight.launch.id && s.round.scores.host === 1 && s.round.scores.guest === 1
+  const [hostResult, guestResult] = await Promise.all([hostEvents.until(bothScored), restored.until(bothScored)])
+  assert.deepEqual(hostResult.round.scores, guestResult.round.scores)
 
   const report = await analytics()
   assert.deepEqual(report.funnel, { created: 3, guestConnected: 2, bothReady: 1, started: 1, bothPlayed: 1 })
@@ -226,7 +251,7 @@ test('двое, смена игр, потеря связи, общий запу�
     [id, selectedRooms, starts, bothPlayed, easy, difficult]), [
     ['slash', 1, 1, 1, 1, 1],
     ['pulse', 1, 1, 1, 1, 0],
-    ['flight', 1, 0, 0, 0, 0],
+    ['flight', 1, 1, 1, 0, 0],
   ])
 })
 

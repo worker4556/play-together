@@ -101,8 +101,10 @@ async function command(body, replay = false) {
   notice()
   try {
     await post(path('command'), data)
+    return true
   } catch (error) {
     notice(error.name === 'TimeoutError' ? 'Сервер не ответил. Проверьте журнал перед повтором.' : error.message)
+    return false
   } finally {
     pending = false
     render()
@@ -168,6 +170,11 @@ function render() {
       ? 'У обоих игроков одна ссылка на партию.'
       : 'У обоих игроков одна страница каталога. Для общей партии может понадобиться приглашение внутри игры.'
     byId('open-game').href = launchUrl()
+    const voted = localStorage.getItem(feedbackKey()) === state.launch.id
+    byId('feedback-controls').hidden = voted
+    byId('feedback-saved').hidden = !voted
+    byId('feedback-easy').disabled = !connected || pending
+    byId('feedback-difficult').disabled = !connected || pending
   }
   byId('demo-controls').hidden = !state.demo
   byId('pause').textContent = paused ? 'Восстановить связь' : 'Имитировать потерю связи'
@@ -232,6 +239,18 @@ async function enterRoom() {
   }
 }
 
+function feedbackKey() {
+  return 'play-together:feedback:' + session.roomId
+}
+
+async function submitFeedback(vote) {
+  const launchId = state.launch.id
+  if (await command({ type: 'feedback', launchId, vote })) {
+    localStorage.setItem(feedbackKey(), launchId)
+    render()
+  }
+}
+
 function showRoom() {
   byId('entry').hidden = true
   byId('room').hidden = false
@@ -254,6 +273,8 @@ byId('ready').onclick = () => command({
   type: 'ready', value: !state.members.find(member => member.id === session.memberId).ready, selection: state.selection,
 })
 byId('start').onclick = () => command({ type: 'start' })
+byId('feedback-easy').onclick = () => submitFeedback('easy')
+byId('feedback-difficult').onclick = () => submitFeedback('difficult')
 byId('next').onclick = () => command({ type: 'next' })
 byId('link-form').onsubmit = event => {
   event.preventDefault()

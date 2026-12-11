@@ -32,6 +32,12 @@ test('двое, смена игр, потеря связи, общий запу�
     return '/api/rooms/' + client.roomId + '/' + action + '?token=' + client.token
   }
 
+  async function analytics() {
+    const response = await fetch(origin + '/api/analytics', { signal: controller.signal })
+    assert.equal(response.status, 200)
+    return response.json()
+  }
+
   async function subscribe(client) {
     const abort = new AbortController()
     const response = await fetch(origin + endpoint(client, 'events'), {
@@ -69,6 +75,19 @@ test('двое, смена игр, потеря связи, общий запу�
       },
     }
   }
+
+  const empty = await analytics()
+  assert.deepEqual(empty.funnel, { created: 0, guestConnected: 0, bothReady: 0, started: 0, bothOpened: 0 })
+  assert.equal(empty.medianFirstStartMs, null)
+  assert.equal(empty.reliability.medianOfflineMs, null)
+  const page = await fetch(origin + '/analytics', { signal: controller.signal })
+  assert.match(await page.text(), /От комнаты до игры/)
+
+  assert.equal((await post('/api/rooms')).status, 201)
+  const invitedRoom = (await post('/api/rooms')).data
+  const invited = (await post('/api/rooms/' + invitedRoom.roomId + '/join')).data
+  const waiting = await subscribe(invited)
+  await waiting.until(s => s.members.find(m => m.role === 'guest')?.connected)
 
   const startRoom = await post('/api/rooms')
   assert.equal(startRoom.status, 201)
@@ -118,12 +137,19 @@ test('двое, смена игр, потеря связи, общий запу�
   assert.deepEqual(hostStart.launch, guestStart.launch)
   assert.equal(hostStart.log.filter(entry => entry.name === 'start').length, 1)
   assert.equal((await send(host, 'start')).status, 409)
+  const firstVote = { launchId: hostStart.launch.id, vote: 'easy' }
+  assert.equal((await send(host, 'feedback', firstVote)).status, 200)
+  assert.equal((await send(host, 'feedback', { ...firstVote, vote: 'difficult' })).status, 409)
+  assert.equal((await send(guest, 'feedback', { ...firstVote, vote: 'difficult' })).status, 200)
   for (const client of [host, guest]) {
     const response = await fetch(origin + endpoint(client, 'launch') + '&id=' + hostStart.launch.id, { redirect: 'manual' })
     assert.equal(response.status, 303)
     assert.equal(response.headers.get('location'), chessSession)
     await response.body.cancel()
   }
+  const repeatedOpen = await fetch(origin + endpoint(guest, 'launch') + '&id=' + hostStart.launch.id, { redirect: 'manual' })
+  assert.equal(repeatedOpen.status, 303)
+  await repeatedOpen.body.cancel()
   assert.equal((await send(host, 'next')).status, 200)
   const next = await restored.until(s => !s.launch)
   assert.equal(next.members.length, 2)
@@ -137,10 +163,27 @@ test('двое, смена игр, потеря связи, общий запу�
   const secondStart = await restored.until(s => !!s.launch)
   assert.notEqual(secondStart.launch.id, hostStart.launch.id)
   assert.deepEqual(secondStart.members.map(m => m.id), hostStart.members.map(m => m.id))
+  assert.equal((await send(guest, 'feedback', firstVote)).status, 409)
+  assert.equal((await send(guest, 'feedback', { launchId: secondStart.launch.id, vote: 'easy' })).status, 200)
   for (const client of [host, guest]) {
     const response = await fetch(origin + endpoint(client, 'launch') + '&id=' + secondStart.launch.id, { redirect: 'manual' })
     assert.equal(response.status, 303)
     assert.equal(response.headers.get('location'), 'https://yandex.ru/games/app/krestiki-and-noliki-na-dvoikh-99563')
     await response.body.cancel()
   }
+
+  const report = await analytics()
+  assert.deepEqual(report.funnel, { created: 3, guestConnected: 2, bothReady: 1, started: 1, bothOpened: 1 })
+  assert.equal(report.demo, true)
+  assert.ok(report.medianFirstStartMs >= 0)
+  assert.equal(report.reliability.disconnects, 1)
+  assert.equal(report.reliability.recovered, 1)
+  assert.equal(report.reliability.ignoredRepeats, 1)
+  assert.equal(report.reliability.medianOfflineMs, restoredState.log.find(entry => entry.name === 'reconnect').detail.offlineMs)
+  assert.deepEqual(report.games.map(({ id, selectedRooms, starts, withSessionLink, bothOpened, easy, difficult }) =>
+    [id, selectedRooms, starts, withSessionLink, bothOpened, easy, difficult]), [
+    ['chess', 1, 1, 1, 1, 1, 1],
+    ['checkers', 1, 0, 0, 0, 0, 0],
+    ['tic', 1, 1, 0, 1, 1, 0],
+  ])
 })

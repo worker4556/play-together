@@ -2,10 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { performance } from 'node:perf_hooks'
+import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordLaunchOpen, recordRoomEvent } from './analytics.mjs'
 
 const assets = new Map([
   ['/app.js', ['text/javascript', 'public/app.js']],
   ['/style.css', ['text/css', 'public/style.css']],
+  ['/analytics', ['text/html', 'public/analytics.html']],
+  ['/analytics.js', ['text/javascript', 'public/analytics.js']],
   ['/catalog.json', ['application/json', 'catalog.json']],
   ['/', ['text/html', 'public/index.html']],
 ].map(([url, [mime, file]]) => [url, [mime, readFileSync(new URL(file, import.meta.url))]]))
@@ -13,6 +16,7 @@ const catalog = JSON.parse(assets.get('/catalog.json')[1])
 const games = new Map(catalog.map(game => [game.id, game]))
 const rooms = new Map()
 const demo = process.argv.includes('--demo')
+const startedAt = new Date().toISOString()
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value)
 
 class RequestError extends Error {
@@ -44,6 +48,7 @@ function makeRoom() {
   return {
     id: randomUUID(), gameId: null, sessionUrl: null, members: new Map(),
     version: 0, selection: 0, launch: null, log: [], commands: new Map(),
+    analytics: createRoomAnalytics(performance.now()), launchOpens: new Set(), feedback: new Set(),
   }
 }
 
@@ -67,6 +72,7 @@ function publicState(room) {
 }
 
 function event(room, name, member, detail) {
+  recordRoomEvent(room, name, member?.role, detail, performance.now())
   room.version += 1
   room.log.push({ n: room.version, at: new Date().toISOString(), name, role: member?.role, detail })
   if (room.log.length > 100) room.log.shift()
@@ -105,6 +111,18 @@ function connect(room, member, res) {
 }
 
 function apply(room, member, data) {
+  if (data.type === 'feedback') {
+    if (!room.launch || data.launchId !== room.launch.id) {
+      throw new RequestError(409, 'Оценка относится к завершённому старту.')
+    }
+    if (data.vote !== 'easy' && data.vote !== 'difficult') {
+      throw new RequestError(400, 'Выберите один из двух вариантов.')
+    }
+    if (room.feedback.has(member.role)) throw new RequestError(409, 'Ответ уже записан.')
+    room.feedback.add(member.role)
+    recordFeedback(room, data.vote)
+    return
+  }
   if (data.type !== 'ready' && member.role !== 'host') {
     throw new RequestError(403, 'Это действие доступно ведущему.')
   }
@@ -158,6 +176,8 @@ function apply(room, member, data) {
     }
     const id = randomUUID()
     room.launch = { id, gameId: room.gameId, at: new Date().toISOString() }
+    room.launchOpens.clear()
+    room.feedback.clear()
     event(room, 'start', member, { gameId: room.gameId, launchId: id })
     return
   }
@@ -183,6 +203,9 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost')
     const path = url.pathname
     const method = req.method
+    if (method === 'GET' && path === '/api/analytics') {
+      return json(res, 200, analyticsSnapshot(rooms, catalog, demo, startedAt))
+    }
     if (method === 'POST' && path === '/api/rooms') {
       const room = makeRoom()
       rooms.set(room.id, room)
@@ -204,6 +227,7 @@ const server = createServer(async (req, res) => {
         if (!room.launch || room.launch.id !== url.searchParams.get('id')) {
           throw new RequestError(409, 'Ссылка запуска устарела. Вернитесь в комнату.')
         }
+        recordLaunchOpen(room, member.role)
         res.writeHead(303, { Location: room.sessionUrl || games.get(room.launch.gameId).url })
         return res.end()
       }

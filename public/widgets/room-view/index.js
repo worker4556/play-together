@@ -1,0 +1,219 @@
+import { byId, feedbackKey, inviteUrl } from '/shared/api/index.js'
+import { iconPlus, iconUser, wrapIcon } from '/shared/ui/icons.js'
+import { gameCoverIcon } from '/shared/ui/game-icons.js'
+import { showArcade } from '/widgets/arcade/index.js'
+
+function el(tag, className, text) {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text) node.textContent = text
+  return node
+}
+
+function nextStep(state, connected, host, chooser, bothReady) {
+  if (!connected) return 'Дождитесь восстановления связи.'
+  if (state.launch) {
+    return state.round.finished
+      ? (host ? 'Передайте ход выбора следующему игроку.' : 'Ведущий передаст ход выбора.')
+      : 'Сыграйте на общий результат.'
+  }
+  if (!state.gameId) return chooser ? 'Выберите игру.' : 'Дождитесь выбора игры.'
+  if (bothReady) return host ? 'Оба готовы. Можно начинать.' : 'Оба готовы. Ведущий запустит игру.'
+  if (state.members.length < 2) return 'Откройте ссылку приглашения во втором профиле.'
+  if (state.members.some(member => !member.connected)) return 'Ждём восстановления связи у игрока.'
+  return 'Подтвердите готовность на обоих экранах.'
+}
+
+function statusClass(member) {
+  if (!member) return 'is-wait'
+  if (!member.connected) return 'is-lost'
+  if (member.ready) return 'is-ready'
+  return ''
+}
+
+function statusText(member) {
+  if (!member) return 'Ждём друга'
+  if (!member.connected) return 'Связь потеряна'
+  if (member.ready) return 'Готов'
+  return 'На связи'
+}
+
+function memberRow(member, role, me, { canInvite = false } = {}) {
+  const isHost = role === 'host'
+  const empty = !member
+  const row = el('li', 'lobby-slot' + (empty ? ' empty' : ' filled'))
+  const title = empty
+    ? 'Открытый слот'
+    : (member.id === me.id ? 'Вы' : (isHost ? 'Ведущий' : 'Друг'))
+  let metaText
+  let metaClass = 'slot-meta'
+  if (empty) {
+    metaText = 'Пригласить друга'
+  } else if (isHost && member.id === me.id) {
+    metaText = 'Ведущий'
+  } else {
+    metaText = statusText(member)
+    metaClass += ' member-status ' + statusClass(member)
+  }
+  const avatar = empty
+    ? wrapIcon(iconPlus(64), 'slot-plus')
+    : wrapIcon(iconUser(32), 'avatar' + (isHost ? ' host' : ''))
+  const copy = el('div', 'slot-copy')
+  copy.append(
+    el('strong', '', title),
+    el('span', metaClass, metaText),
+  )
+  if (empty) {
+    const hit = el('button', 'slot-hit')
+    hit.type = 'button'
+    hit.disabled = !canInvite
+    hit.setAttribute('aria-label', 'Пригласить друга — скопировать ссылку')
+    hit.append(avatar, copy)
+    hit.onclick = () => byId('invite')?.click()
+    row.append(hit)
+  } else {
+    row.append(avatar, copy)
+  }
+  return row
+}
+
+function eventLabel(entry, games) {
+  const label = entry.role === 'host' ? 'Ведущий' : 'Друг'
+  const detail = entry.detail || {}
+  switch (entry.name) {
+    case 'connect': return label + ' подключился'
+    case 'disconnect': return label + ' потерял связь'
+    case 'reconnect': return label + ' вернулся · ' + detail.offlineMs + ' мс вне комнаты'
+    case 'select': return label + ' выбрал · ' + (games.find(g => g.id === detail.gameId)?.title || detail.gameId)
+    case 'sideChoice': return 'Ведущий выбрал цвет · ' + ({ 'host-white': 'белые', 'host-black': 'чёрные', random: 'случайно' }[detail.value] || detail.value)
+    case 'symbolChoice': return 'Ведущий выбрал символ · ' + ({ 'host-x': 'X', 'host-o': 'O', random: 'случайно' }[detail.value] || detail.value)
+    case 'ready': return label + (detail.value ? ' готов' : ' снял готовность')
+    case 'start': return 'Совместный старт · ' + String(detail.launchId || '').slice(0, 8).toUpperCase()
+    case 'finish': return 'Раунд завершён · счёт ' + detail.score
+    case 'duplicate': return 'Повтор без нового действия · ' + detail.type
+    case 'next': return 'Выбор передан · ' + (detail.chooser === 'guest' ? 'другу' : 'ведущему')
+    default: return entry.name
+  }
+}
+
+function boardInputs(sendBoard) {
+  return {
+    arcade: (wave, slot) => sendBoard('arcade', { wave, slot }),
+    chess: (from, to, promotion) => sendBoard('chess', { from, to, promotion }),
+    checkers: (from, to) => sendBoard('checkers', { from, to }),
+    ticTacToe: cell => sendBoard('ticTacToe', { cell }),
+    backgammonRoll: () => sendBoard('backgammonRoll', {}),
+    backgammonMove: (from, to, die) => sendBoard('backgammonMove', { from, to, die }),
+    uno: action => sendBoard('uno', action),
+    seaBattle: action => sendBoard('seaBattle', action),
+    carcassonne: action => sendBoard('carcassonne', action),
+    billiards: (angle, power) => sendBoard('billiards', { angle, power }),
+    cards: (index, revision) => sendBoard('cards', { index, revision }),
+  }
+}
+
+export function renderRoom(ctx) {
+  const { state, session, games, connected, pending, paused, lastStart, onSelect, sendBoard } = ctx
+  if (!state) return
+
+  const me = state.members.find(member => member.id === session.memberId)
+  const host = me.role === 'host'
+  const chooser = me.role === state.chooser
+  const bothReady = state.members.length === 2 && state.members.every(m => m.connected && m.ready)
+  const editable = connected && chooser && !state.launch && !pending
+  const focusedGame = document.activeElement?.dataset.game
+
+  const query = (byId('lobby-search')?.value || '').trim().toLowerCase()
+  const visibleGames = query
+    ? games.filter(game =>
+      [game.title, game.category, game.detail].join(' ').toLowerCase().includes(query))
+    : games
+
+  const catalogButtons = visibleGames.map(game => {
+    const external = !!game.externalUrl
+    const selected = state.gameId === game.id
+    const button = el(external ? 'a' : 'button', 'game')
+    button.dataset.game = game.id
+    if (external) {
+      button.href = game.externalUrl
+      button.target = '_blank'
+      button.rel = 'noopener'
+      button.setAttribute('aria-label', game.title + ' · открыть отдельную игру')
+    } else {
+      button.disabled = !editable
+      button.setAttribute('aria-pressed', String(selected))
+      button.onclick = () => onSelect(game.id)
+    }
+    const cover = el('span', 'game-cover')
+    cover.setAttribute('aria-hidden', 'true')
+    cover.append(gameCoverIcon(game.id, 40))
+    const copy = el('span', 'game-copy')
+    copy.append(
+      el('strong', '', game.title),
+      el('span', 'game-meta', game.category),
+    )
+    button.append(cover, copy)
+    if (external) button.append(el('span', 'selected', 'Открыть'))
+    else if (selected) button.append(el('span', 'selected', 'Выбрана'))
+    return button
+  })
+
+  byId('catalog').replaceChildren(...catalogButtons)
+  if (focusedGame && editable) {
+    catalogButtons.find(button => button.dataset.game === focusedGame)?.focus({ preventScroll: true })
+  }
+
+  byId('side-choice-wrap').hidden = !['chess', 'checkers', 'backgammon'].includes(state.gameId) || !!state.launch
+  byId('side-choice').value = state.sideChoice || 'random'
+  byId('side-choice').disabled = !host || !connected || pending
+  byId('symbol-choice-wrap').hidden = state.gameId !== 'tic-tac-toe' || !!state.launch
+  byId('symbol-choice').value = state.symbolChoice || 'random'
+  byId('symbol-choice').disabled = !host || !connected || pending
+
+  byId('game-selection').hidden = !!state.launch
+  byId('catalog-hint').textContent = chooser ? 'Сейчас ваш ход выбрать игру.' : 'Следующую игру выбирает напарник.'
+  byId('hint').textContent = nextStep(state, connected, host, chooser, bothReady)
+  byId('invite').hidden = !host
+  byId('invite').disabled = !connected
+  byId('invite-url').value = inviteUrl(session, state)
+  byId('room-code').textContent = state.id.slice(0, 6).toUpperCase()
+  byId('room-title').textContent = (games.find(g => g.id === state.gameId)?.title) || 'Ожидание выбора'
+  byId('members').replaceChildren(...['host', 'guest'].map(role =>
+    memberRow(state.members.find(m => m.role === role), role, me, { canInvite: host && connected }),
+  ))
+
+  byId('ready').hidden = !!state.launch
+  byId('ready').disabled = !connected || pending || !state.gameId
+  byId('ready').textContent = me.ready ? 'Снять готовность' : 'Готов'
+  byId('start').hidden = !host || !!state.launch
+  byId('start').disabled = !connected || pending || !bothReady
+  byId('next').hidden = !host || !state.round?.finished
+  byId('next').textContent = state.chooser === 'host' ? 'Передать выбор другу' : 'Вернуть выбор ведущему'
+  byId('next').disabled = !connected || pending
+
+  byId('launch').hidden = !state.launch
+  showArcade(state, me.role, connected, boardInputs(sendBoard))
+
+  if (state.launch) {
+    const game = games.find(item => item.id === state.launch.gameId)
+    byId('launch-label').textContent = 'Старт ' + state.launch.id.slice(0, 8).toUpperCase()
+    byId('launch-title').textContent = game.title
+    byId('launch-description').textContent = game.controls
+    byId('feedback').hidden = !state.round.finished
+    const voted = localStorage.getItem(feedbackKey(session.roomId)) === state.launch.id
+    byId('feedback-controls').hidden = voted
+    byId('feedback-saved').hidden = !voted
+    byId('feedback-easy').disabled = !connected || pending
+    byId('feedback-difficult').disabled = !connected || pending
+  }
+
+  byId('demo-controls').hidden = !state.demo
+  byId('pause').textContent = paused ? 'Восстановить связь' : 'Имитировать потерю связи'
+  byId('replay').disabled = !connected || pending || !lastStart
+  byId('events').replaceChildren(...state.log.slice().reverse().map(entry => {
+    const item = el('li', 'event')
+    const time = new Date(entry.at).toLocaleTimeString('ru-RU')
+    item.append(el('span', 'muted', time + ' · ' + entry.n), el('span', '', eventLabel(entry, games)))
+    return item
+  }))
+}

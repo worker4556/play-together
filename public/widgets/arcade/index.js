@@ -373,6 +373,16 @@ function paintCards() {
   byId('arcade-result').textContent = game.winner ? (game.winner === player ? 'Вы победили' : 'Друг победил') : 'Ничья'
 }
 
+const boardPainters = {
+  chess: paintChess,
+  checkers: paintCheckers,
+  'tic-tac-toe': paintTicTacToe,
+  backgammon: paintBackgammon,
+  uno: paintUno,
+  'sea-battle': paintSeaBattle,
+  carcassonne: paintCarcassonne,
+}
+
 export function showArcade(snapshot, role, connected, action) {
   const changed = launch !== snapshot.launch?.id || current?.wave !== snapshot.round?.wave
   const finished = snapshot.round?.finished
@@ -385,15 +395,10 @@ export function showArcade(snapshot, role, connected, action) {
   byId('arcade').hidden = !current
   byId('arcade-result').hidden = !finished
   if (!current) return
-  const chess = current.kind === 'chess'
-  const checkers = current.kind === 'checkers'
-  const ticTacToe = current.kind === 'tic-tac-toe'
-  const backgammon = current.kind === 'backgammon'
-  const uno = current.kind === 'uno'
-  const seaBattle = current.kind === 'sea-battle'
-  const carcassonne = current.kind === 'carcassonne'
+
+  const painter = boardPainters[current.kind]
   const billiards = Array.isArray(current.balls)
-  const boardGame = chess || checkers || ticTacToe || backgammon || uno || seaBattle || carcassonne || billiards || !!current.cards
+  const boardGame = !!painter || billiards || !!current.cards
   byId('arcade-timer-bar').parentElement.hidden = boardGame
   byId('arcade-host').parentElement.parentElement.hidden = boardGame
   if (current.cards) {
@@ -404,33 +409,9 @@ export function showArcade(snapshot, role, connected, action) {
     paintBilliards()
     return
   }
-  if (chess) {
-    if (launch !== snapshot.launch?.id) chessSelected = null
-    paintChess()
-    return
-  }
-  if (checkers) {
-    paintCheckers()
-    return
-  }
-  if (ticTacToe) {
-    paintTicTacToe()
-    return
-  }
-  if (backgammon) {
-    paintBackgammon()
-    return
-  }
-  if (uno) {
-    paintUno()
-    return
-  }
-  if (seaBattle) {
-    paintSeaBattle()
-    return
-  }
-  if (carcassonne) {
-    paintCarcassonne()
+  if (painter) {
+    if (current.kind === 'chess' && changed) chessSelected = null
+    painter()
     return
   }
   if (previousState !== snapshot) {

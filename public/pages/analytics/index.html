@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Аналитика · Играем вместе</title>
+  <link rel="stylesheet" href="/app/styles.css">
+  <script type="module" src="/pages/analytics/index.js"></script>
+</head>
+<body class="crm">
+  <header class="site-header">
+    <a href="/" class="brand" aria-label="Играем вместе">
+      <svg class="brand-logo" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <rect x="2" y="8" width="24" height="13" rx="6.5" fill="#FFCC00"/>
+        <circle cx="9.5" cy="14.5" r="3.75" fill="#3B82F6"/>
+        <circle cx="18.75" cy="14.5" r="3" fill="#EF4444"/>
+      </svg>
+      <span class="brand-name">Играем вместе</span>
+    </a>
+    <div class="header-actions">
+      <a class="ghost" href="/">К комнатам</a>
+      <a class="primary header-cta" href="/">
+        <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        Создать комнату
+      </a>
+    </div>
+  </header>
+
+  <main class="crm-shell">
+    <div class="crm-top">
+      <div>
+        <h1>Аналитика</h1>
+        <p class="muted" id="period">Получаем данные…</p>
+      </div>
+      <a class="secondary" href="/api/analytics" download="play-together-analytics.json">Скачать JSON</a>
+    </div>
+
+    <p id="analytics-error" role="alert" class="analytics-error" hidden></p>
+
+    <div id="report" hidden>
+      <section class="crm-kpis" aria-label="Ключевые показатели">
+        <article class="kpi">
+          <p class="label">До старта</p>
+          <p class="value" id="conversion">—</p>
+          <p class="hint" id="conversion-context">Комнат пока нет</p>
+        </article>
+        <article class="kpi">
+          <p class="label">Сменили игру</p>
+          <p class="value" id="continued">0</p>
+          <p class="hint">Тем же составом</p>
+        </article>
+        <article class="kpi">
+          <p class="label">Медиана до старта</p>
+          <p class="value" id="time-to-start">—</p>
+          <p class="hint">От создания комнаты</p>
+        </article>
+        <article class="kpi">
+          <p class="label">Возвраты</p>
+          <p class="value" id="recovery">0</p>
+          <p class="hint" id="recovery-hint">После отключения</p>
+        </article>
+      </section>
+
+      <div class="crm-grid">
+        <section class="crm-panel" aria-labelledby="funnel-heading">
+          <h2 id="funnel-heading">Воронка</h2>
+          <p class="muted">Уникальные комнаты. Повторные старты — в таблице игр.</p>
+          <ol id="funnel" class="funnel"></ol>
+        </section>
+
+        <aside class="crm-panel" aria-label="Надёжность">
+          <h2>Надёжность</h2>
+          <p class="muted">Сбои связи и повторы команд.</p>
+          <dl class="crm-metrics">
+            <div><dt>Медиана вне комнаты</dt><dd id="time-offline">—</dd></div>
+            <div><dt>Повторы без действия</dt><dd id="duplicates">0</dd></div>
+          </dl>
+        </aside>
+      </div>
+
+      <section class="crm-panel" aria-labelledby="game-heading">
+        <h2 id="game-heading">Игры</h2>
+        <p class="muted">Ответы добровольные. Один ответ на игрока за старт.</p>
+        <div class="crm-table-wrap">
+          <table class="crm-table">
+            <thead>
+              <tr>
+                <th>Игра</th>
+                <th class="num">Выбрали</th>
+                <th class="num">Старты</th>
+                <th class="num">Оба играли</th>
+                <th>Обратная связь</th>
+              </tr>
+            </thead>
+            <tbody id="game-results"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

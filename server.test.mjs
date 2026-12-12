@@ -116,7 +116,7 @@ test('два игрока проходят три игры, восстанавл
   assert.equal(empty.medianFirstStartMs, null)
   assert.equal(empty.reliability.medianOfflineMs, null)
   const page = await fetch(origin + '/analytics', { signal })
-  assert.match(await page.text(), /От комнаты до игры/)
+  assert.match(await page.text(), /Воронка/)
   const chessRedirect = await fetch(origin + '/chess', { redirect: 'manual', signal })
   assert.equal(chessRedirect.status, 308)
   assert.equal(chessRedirect.headers.get('location'), '/chess/')

@@ -12,6 +12,7 @@ import { advanceRound, createRound, pauseRound, resumeRound, playAction, playChe
 const assets = new Map([
   ['/leaderboard', ['text/html', 'public/pages/leaderboard/index.html']],
   ['/pages/leaderboard/index.js', ['text/javascript', 'public/pages/leaderboard/index.js']],
+  ['/pages/room/voice.js', ['text/javascript', 'public/pages/room/voice.js']],
   // FSD frontend
   ['/', ['text/html', 'public/pages/room/index.html']],
   ['/pages/room/index.js', ['text/javascript', 'public/pages/room/index.js']],
@@ -119,8 +120,8 @@ function publicState(room, viewer) {
   return {
     chat: room.chat,
     id: room.id, version: room.version, selection: room.selection, gameId: room.gameId, chooser: room.chooser,
-    members: [...room.members.values()].map(({ id, role, ready, stream }) => ({
-      id, role, ready, connected: !!stream,
+    members: [...room.members.values()].map(({ id, role, ready, stream, voice }) => ({
+      id, role, ready, voice, connected: !!stream,
     })),
     launch: room.launch, round: roundSnapshot(room.round, viewer?.role), serverTime: Date.now(),
     sideChoice: room.sideChoice,
@@ -172,6 +173,7 @@ function disconnect(room, member, stream) {
     updateBoard(room, now)
     if (pauseRound(room.round, now)) clearTimeout(room.roundTimer)
   }
+  member.voice = null
   member.stream = null
   member.ready = false
   member.lostAt = performance.now()
@@ -182,6 +184,7 @@ function disconnect(room, member, stream) {
 function connect(room, member, res) {
   const previous = member.stream
   const stream = { res, lastPulse: performance.now() }
+  member.voice = null
   member.stream = stream
   previous?.res.end()
   res.writeHead(200, {
@@ -192,7 +195,7 @@ function connect(room, member, res) {
   res.write('retry: 500\n\n')
   res.on('close', () => disconnect(room, member, stream))
   if (previous) {
-    res.write('data: ' + JSON.stringify(publicState(room, member)) + '\n\n')
+    broadcast(room)
     return
   }
   const offlineMs = member.lostAt === null ? null : Math.round(performance.now() - member.lostAt)
@@ -204,6 +207,33 @@ function connect(room, member, res) {
 }
 
 function apply(room, member, data) {
+  if (data.type === 'voice') {
+    if (data.call !== null && !validId(data.call)) throw new RequestError(400, 'Ошибка канала.')
+    member.voice = data.call
+    broadcast(room)
+    return
+  }
+  if (data.type === 'signal' || data.type === 'ping') {
+    const peer = [...room.members.values()].find(player => player !== member)
+    if (!peer?.stream) throw new RequestError(409, 'Друг вне сети.')
+    let payload
+    if (data.type === 'ping') {
+      if (!['go', 'wait', 'nice'].includes(data.key)) throw new RequestError(400, 'Неизвестный сигнал.')
+      if (Date.now() - (member.lastPing ?? 0) < 1200) throw new RequestError(429, 'Секунду…')
+      member.lastPing = Date.now()
+      payload = { key: data.key }
+    } else {
+      if (!member.voice || member.voice !== data.from || !peer.voice || peer.voice !== data.to) {
+        throw new RequestError(409, 'Канал закрыт.')
+      }
+      if (typeof data.sdp !== 'string' || !/^m=audio /m.test(data.sdp) || /^m=(?!audio )/m.test(data.sdp)) {
+        throw new RequestError(400, 'Ожидалось аудио.')
+      }
+      payload = { from: member.voice, to: peer.voice, sdp: data.sdp }
+    }
+    peer.stream.res.write('event: ' + data.type + '\ndata: ' + JSON.stringify(payload) + '\n\n')
+    return
+  }
   if (data.type === 'chat') {
     if (!room.launch) throw new RequestError(409, 'Чат доступен после начала игры.')
     const text = typeof data.text === 'string' ? data.text.trim() : ''

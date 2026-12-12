@@ -103,6 +103,29 @@
           </label>
         </div>
 
+        <section class="comms" aria-label="Связь с другом">
+          <div class="comms-row">
+            <button class="secondary" id="voice-join" disabled>Войти в голосовой канал</button>
+            <select id="voice-mode" aria-label="Режим микрофона">
+              <option value="hold">Удерживать V</option>
+              <option value="toggle">Переключать по V</option>
+              <option value="open">Открытый микрофон</option>
+            </select>
+            <button class="secondary" id="voice-talk" hidden></button>
+            <button class="secondary" id="voice-play" hidden>Включить звук друга</button>
+            <audio id="voice-audio" autoplay></audio>
+          </div>
+          <div class="comms-row">
+            <span class="muted" id="voice-status" role="status">Микрофон выключен</span>
+            <div class="quick-signals" aria-label="Быстрые сигналы">
+              <button data-ping="go" disabled>Поехали!</button>
+              <button data-ping="wait" disabled>Минутку</button>
+              <button data-ping="nice" disabled>Класс!</button>
+            </div>
+          </div>
+          <output id="signal-toast" hidden></output>
+        </section>
+
         <ul id="members" class="lobby-slots" aria-live="polite"></ul>
 
         <div class="lobby-foot">

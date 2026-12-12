@@ -1,3 +1,4 @@
+import { setupVoice } from '/pages/room/voice.js'
 import {
   byId,
   commandId,
@@ -35,6 +36,8 @@ let recoveringAt
 let lastStart = session ? loadLastStart(session.roomId) : null
 let chatPending = false
 let lastChatId
+
+const voice = setupVoice(data => post(roomPath(session, 'command'), { ...data, id: commandId() }))
 
 function renderChat() {
   const messages = state?.chat || []
@@ -102,6 +105,7 @@ function redraw() {
 function connect() {
   const connection = new EventSource(roomPath(session, 'events'))
   stream = connection
+  voice.attach(connection)
   byId('reconnect').hidden = true
   setConnection('Подключаемся…')
   connection.onmessage = event => {
@@ -110,6 +114,7 @@ function connect() {
     rejoined ||= !connected && !!state
     connected = true
     state = snapshot
+    voice.sync(state.members, session.memberId)
     setNotice()
     setConnection('На связи', true)
     if (recoveringAt !== undefined) {
@@ -122,6 +127,7 @@ function connect() {
   }
   connection.onerror = () => {
     if (connection !== stream) return
+    voice.disconnect()
     connected = false
     byId('reconnect').hidden = false
     if (connection.readyState === EventSource.CLOSED) {
@@ -281,6 +287,7 @@ byId('pause').onclick = () => {
     reconnect()
     return
   } else {
+    voice.disconnect()
     paused = true
     connected = false
     stream.close()

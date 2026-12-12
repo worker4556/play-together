@@ -8,16 +8,35 @@ import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, rec
 import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, playSeaBattleAction, playCarcassonneAction, roundSnapshot } from './arcade.mjs'
 
 const assets = new Map([
-  ['/carcassonne-engine.js', ['text/javascript', 'carcassonne-engine.mjs']],
-  ['/app.js', ['text/javascript', 'public/app.js']],
-  ['/arcade.js', ['text/javascript', 'public/arcade.js']],
+  // FSD frontend
+  ['/', ['text/html', 'public/pages/room/index.html']],
+  ['/pages/room/index.js', ['text/javascript', 'public/pages/room/index.js']],
+  ['/analytics', ['text/html', 'public/pages/analytics/index.html']],
+  ['/pages/analytics/index.js', ['text/javascript', 'public/pages/analytics/index.js']],
+  ['/widgets/room-view/index.js', ['text/javascript', 'public/widgets/room-view/index.js']],
+  ['/widgets/arcade/index.js', ['text/javascript', 'public/widgets/arcade/index.js']],
+  ['/shared/api/index.js', ['text/javascript', 'public/shared/api/index.js']],
+  ['/shared/ui/icons.js', ['text/javascript', 'public/shared/ui/icons.js']],
+  ['/shared/ui/game-icons.js', ['text/javascript', 'public/shared/ui/game-icons.js']],
+  ['/app/styles.css', ['text/css', 'public/app/styles.css']],
+  ['/app/brand-mark.svg', ['image/svg+xml', 'public/app/brand-mark.svg']],
+  ['/app/fonts/Gilroy-Regular.woff2', ['font/woff2', 'public/app/fonts/Gilroy-Regular.woff2']],
+  ['/app/fonts/Gilroy-Medium.woff2', ['font/woff2', 'public/app/fonts/Gilroy-Medium.woff2']],
+  ['/app/fonts/Gilroy-SemiBold.woff2', ['font/woff2', 'public/app/fonts/Gilroy-SemiBold.woff2']],
+  ['/app/fonts/Gilroy-Bold.woff2', ['font/woff2', 'public/app/fonts/Gilroy-Bold.woff2']],
+  ['/app/fonts/Gilroy-ExtraBold.woff2', ['font/woff2', 'public/app/fonts/Gilroy-ExtraBold.woff2']],
+  ['/app/fonts/Gilroy-Regular.ttf', ['font/ttf', 'public/app/fonts/Gilroy-Regular.ttf']],
+  ['/app/fonts/Gilroy-Medium.ttf', ['font/ttf', 'public/app/fonts/Gilroy-Medium.ttf']],
+  ['/app/fonts/Gilroy-SemiBold.ttf', ['font/ttf', 'public/app/fonts/Gilroy-SemiBold.ttf']],
+  ['/app/fonts/Gilroy-Bold.ttf', ['font/ttf', 'public/app/fonts/Gilroy-Bold.ttf']],
+  ['/app/fonts/Gilroy-ExtraBold.ttf', ['font/ttf', 'public/app/fonts/Gilroy-ExtraBold.ttf']],
+  // game engines
   ['/chess-engine.js', ['text/javascript', 'chess-engine.mjs']],
   ['/checkers-engine.js', ['text/javascript', 'checkers-engine.mjs']],
   ['/tic-tac-toe-engine.js', ['text/javascript', 'tic-tac-toe-engine.mjs']],
   ['/backgammon-engine.js', ['text/javascript', 'backgammon-engine.mjs']],
-  ['/style.css', ['text/css', 'public/style.css']],
-  ['/analytics', ['text/html', 'public/analytics.html']],
-  ['/analytics.js', ['text/javascript', 'public/analytics.js']],
+  ['/carcassonne-engine.js', ['text/javascript', 'carcassonne-engine.mjs']],
+  // standalone board games
   ['/chess/', ['text/html', 'chess/index.html']],
   ['/chess/chess.js', ['text/javascript', 'chess/chess.js']],
   ['/chess/styles.css', ['text/css', 'chess/styles.css']],
@@ -29,7 +48,6 @@ const assets = new Map([
   ['/tic-tac-toe/game.js', ['text/javascript', 'tic-tac-toe/game.js']],
   ['/tic-tac-toe/styles.css', ['text/css', 'tic-tac-toe/styles.css']],
   ['/catalog.json', ['application/json', 'catalog.json']],
-  ['/', ['text/html', 'public/index.html']],
 ].map(([url, [mime, file]]) => [url, [mime, readFileSync(new URL(file, import.meta.url))]]))
 const catalog = JSON.parse(assets.get('/catalog.json')[1])
 const games = new Map(catalog.filter(game => !game.externalUrl).map(game => [game.id, game]))
@@ -465,10 +483,16 @@ const server = createServer(async (req, res) => {
         return json(res, 200, { duplicate: false })
       }
     }
-    if (method === 'GET' && assets.has(path)) {
+    if ((method === 'GET' || method === 'HEAD') && assets.has(path)) {
       const [mime, data] = assets.get(path)
-      res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' })
-      return res.end(data)
+      const type = mime.startsWith('text/') || mime.includes('javascript') || mime.includes('json')
+        ? mime + '; charset=utf-8'
+        : mime
+      res.writeHead(200, {
+        'Content-Type': type,
+        'Content-Length': data.byteLength,
+      })
+      return res.end(method === 'HEAD' ? undefined : data)
     }
     throw new RequestError(404, 'Страница не найдена.')
   } catch (error) {

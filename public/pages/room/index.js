@@ -96,7 +96,13 @@ function redraw() {
     pending,
     paused,
     lastStart,
-    onSelect: gameId => sendCommand({ type: 'select', gameId }),
+    onSelect: async gameId => {
+      byId('lobby-search').blur()
+      if (await sendCommand({ type: 'select', gameId })) {
+        byId('members').scrollIntoView({ block: 'center' })
+        byId('ready').focus({ preventScroll: true })
+      }
+    },
     sendBoard: (type, payload) => {
       if (!connected || !state.round || state.round.finished) return
       post(roomPath(session, 'command'), {
@@ -268,6 +274,15 @@ byId('preview-invite')?.addEventListener('click', () => {
   if (session || byId('enter').disabled) return
   enterRoom()
 })
+byId('pick-game').onclick = () => {
+  byId('game-selection').scrollIntoView()
+  byId('catalog').querySelector('button:not(:disabled)')?.focus({ preventScroll: true })
+}
+byId('reset-search').onclick = () => {
+  byId('lobby-search').value = ''
+  redraw()
+  byId('lobby-search').focus()
+}
 byId('lobby-search').oninput = () => { if (state) redraw() }
 byId('invite').onclick = async () => {
   const button = byId('invite')
@@ -335,6 +350,8 @@ try {
   } else {
     syncHeader(false)
     if (inviteRoom) {
+      document.querySelector('.preview-slots').hidden = true
+      document.querySelector('.entry-card h2').textContent = 'Вход по приглашению'
       byId('entry-title').textContent = 'Друг зовёт играть'
       byId('entry-text').textContent = 'Войдите в комнату, чтобы увидеть выбранную игру.'
       byId('enter').textContent = 'Войти в комнату'

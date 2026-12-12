@@ -28,10 +28,7 @@
         <img class="brand-logo" src="/app/brand-mark.svg" alt="">
         <span class="brand-name">Играем вместе</span>
       </a>
-      <label class="search" aria-label="Поиск игры" hidden>
-        <span class="icon-wrap search-icon" id="search-icon" aria-hidden="true"></span>
-        <input id="lobby-search" type="search" placeholder="Найти игру в каталоге…" autocomplete="off">
-      </label>
+
     </div>
     <div class="header-actions">
       <span id="connection" aria-live="polite" hidden></span>
@@ -44,8 +41,14 @@
     <div id="notice" role="alert" hidden></div>
 
     <section id="entry" class="page-hero" aria-labelledby="entry-title">
-      <h1 id="entry-title">Лобби для двоих</h1>
-      <p id="entry-text" class="lede">Пригласите друга по ссылке, выберите игру и подтвердите готовность.</p>
+      <div class="welcome">
+        <div>
+          <span class="welcome-tag">ИГРАЕМ ВМЕСТЕ</span>
+          <h1 id="entry-title">Лобби для двоих</h1>
+      <p id="entry-text" class="lede">Пригласите друга по ссылке, выберите игру и начните партию прямо в браузере.</p>
+        </div>
+        <img src="/app/brand-mark.svg" width="220" height="155" alt="">
+      </div>
       <div class="lobby-card entry-card">
         <div class="lobby-card-head">
           <div>
@@ -82,9 +85,8 @@
           </div>
         </div>
         <div class="lobby-foot">
-          <p class="muted" id="entry-meta">Оба должны быть готовы перед стартом</p>
+          <p class="muted" id="entry-meta">В следующем окне появится ссылка для друга.</p>
           <button id="enter" class="primary" disabled>Создать комнату</button>
-          <a class="secondary leaderboard-link" href="/leaderboard" target="_blank" rel="noopener">Посмотреть общий зачёт ↗</a>
           <label>Имя в рейтинге <input id="leaderboard-name" maxlength="24" autocomplete="nickname" placeholder="По желанию"></label>
         </div>
       </div>
@@ -93,7 +95,9 @@
     <section id="room" hidden>
       <header class="page-hero room-hero">
         <h1>Лобби друзей</h1>
-        <p class="lede">Выберите игру, отметьте готовность и запустите общий старт.</p>
+        <ol class="steps" aria-label="Этапы запуска">
+          <li>Игроки</li><li>Игра</li><li>Готовность</li><li>Старт</li>
+        </ol>
       </header>
 
       <div class="lobby-card">
@@ -116,10 +120,25 @@
 
         <ul id="members" class="lobby-slots" aria-live="polite"></ul>
 
+          <label id="side-choice-wrap" class="choice-row" hidden>Цвет ведущего
+            <select id="side-choice">
+              <option value="host-white">Белые</option>
+              <option value="host-black">Чёрные</option>
+              <option value="random" selected>Случайно</option>
+            </select>
+          </label>
+          <label id="symbol-choice-wrap" class="choice-row" hidden>Символ ведущего
+            <select id="symbol-choice">
+              <option value="host-x">Крестик X</option>
+              <option value="host-o">Нолик O</option>
+              <option value="random" selected>Случайно</option>
+            </select>
+          </label>
         <div class="lobby-foot">
           <p id="hint" class="muted" aria-live="polite"></p>
           <button id="reconnect" class="secondary" hidden>Подключиться снова</button>
           <div class="lobby-actions">
+            <button id="pick-game" class="secondary" hidden>Выбрать игру ↓</button>
             <button id="ready" class="secondary" disabled>Готов</button>
             <button id="start" class="primary" hidden>Начать вместе</button>
           </div>
@@ -200,21 +219,16 @@
             <h2>Каталог</h2>
             <p class="muted" id="catalog-hint"></p>
           </div>
+          <div class="catalog-tools">
+      <label class="search" aria-label="Поиск игры" hidden>
+        <span class="icon-wrap search-icon" id="search-icon" aria-hidden="true"></span>
+        <input id="lobby-search" type="search" placeholder="Найти игру в каталоге…" autocomplete="off">
+      </label>
+            <button class="secondary" id="reset-search" hidden>Сбросить</button>
+          </div>
+          <p id="no-games" class="muted" role="status" hidden>Ничего не найдено. Попробуйте другое название или жанр.</p>
           <div id="catalog" class="catalog"></div>
-          <label id="side-choice-wrap" class="choice-row" hidden>Цвет ведущего
-            <select id="side-choice">
-              <option value="host-white">Белые</option>
-              <option value="host-black">Чёрные</option>
-              <option value="random" selected>Случайно</option>
-            </select>
-          </label>
-          <label id="symbol-choice-wrap" class="choice-row" hidden>Символ ведущего
-            <select id="symbol-choice">
-              <option value="host-x">Крестик X</option>
-              <option value="host-o">Нолик O</option>
-              <option value="random" selected>Случайно</option>
-            </select>
-          </label>
+
         </div>
 
         <section id="launch" class="launch" hidden>

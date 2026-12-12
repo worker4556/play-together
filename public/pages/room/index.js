@@ -19,6 +19,9 @@ import { iconSearch } from '/shared/ui/icons.js'
 byId('search-icon')?.append(iconSearch(20))
 
 const inviteRoom = new URL(location.href).searchParams.get('room')
+const profileKey = 'play-together:leaderboard-profile'
+const nameKey = 'play-together:leaderboard-name'
+byId('leaderboard-name').value = localStorage.getItem(nameKey) || ''
 let session = loadSession(inviteRoom)
 let games = []
 let state
@@ -161,7 +164,11 @@ async function enterRoom() {
   byId('enter').disabled = true
   setNotice()
   try {
-    session = await post(inviteRoom ? '/api/rooms/' + inviteRoom + '/join' : '/api/rooms')
+    const profile = localStorage.getItem(profileKey) || commandId()
+    const name = byId('leaderboard-name').value.trim()
+    localStorage.setItem(profileKey, profile)
+    localStorage.setItem(nameKey, name)
+    session = await post(inviteRoom ? '/api/rooms/' + inviteRoom + '/join' : '/api/rooms', { profile, name })
     saveSession(session)
     history.replaceState(null, '', roomUrl(session))
     showRoom()

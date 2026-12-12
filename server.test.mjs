@@ -9,7 +9,7 @@ import { carcassonneLegalPlacements } from './carcassonne-engine.mjs'
 
 async function startServer(t, pilotKey = '') {
   const server = spawn(process.execPath, ['server.mjs', '--demo'], {
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', PILOT_KEY: pilotKey },
+    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', PILOT_KEY: pilotKey, LEADERBOARD_FILE: '' },
   })
   const controller = new AbortController()
   t.after(() => {
@@ -255,6 +255,11 @@ test('два игрока проходят три игры, восстанавл
   assert.deepEqual(hostResult.round.scores, guestResult.round.scores)
 
   const report = await analytics()
+  const ranking = await fetch(origin + '/api/leaderboard?game=slash', { signal }).then(res => res.json())
+  assert.equal(ranking.sessions, 1)
+  assert.equal(ranking.completed, 1)
+  assert.equal(ranking.ranking.length, 2)
+  assert.ok(ranking.ranking.every(entry => entry.played === 1 && [0, 3].includes(entry.points)))
   assert.deepEqual(report.funnel, { created: 3, guestConnected: 2, bothReady: 1, started: 1, bothPlayed: 1 })
   assert.equal(report.demo, true)
   assert.equal(report.continuedRooms, 1)

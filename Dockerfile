@@ -9,6 +9,9 @@ COPY server.mjs arcade.mjs analytics.mjs chess-engine.mjs checkers-engine.mjs ti
 COPY public/ ./public/
 COPY cards.mjs ./
 COPY table-sports.mjs ./
+COPY leaderboard.mjs ./
+RUN mkdir -p /app/data && chown node:node /app/data
+ENV LEADERBOARD_FILE=/app/data/leaderboard.ndjson
 COPY billiards.mjs ./
 COPY chess/ ./chess/
 COPY checkers/ ./checkers/

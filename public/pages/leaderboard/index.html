@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Таблица лидеров · Играем вместе</title>
+  <link rel="stylesheet" href="/app/styles.css">
+  <script type="module" src="/pages/leaderboard/index.js"></script>
+</head>
+<body>
+  <main class="leaderboard-page">
+    <a href="/">Играем вместе</a>
+    <h1>Таблица лидеров</h1>
+    <p>Победа — 3 очка, ничья — 1, поражение — 0. В командных играх каждый получает 3 очка за выполнение общей цели.</p>
+    <label>Зачёт <select id="leaderboard-game"><option value="">Общий, по всем играм</option></select></label>
+    <p id="leaderboard-status" role="status"></p>
+    <div class="leaderboard-scroll">
+      <table>
+        <caption>Рейтинг игроков</caption>
+        <thead><tr><th>Место</th><th>Игрок</th><th>Очки</th><th>Партий</th><th>Побед</th><th>Ничьих</th><th>Поражений</th></tr></thead>
+        <tbody id="leaderboard-players"></tbody>
+      </table>
+    </div>
+    <div class="leaderboard-scroll">
+      <table>
+        <caption>Последние сессии</caption>
+        <thead><tr><th>Начало</th><th>Игра</th><th>Игроки</th><th>Результат</th></tr></thead>
+        <tbody id="leaderboard-sessions"></tbody>
+      </table>
+    </div>
+  </main>
+</body>
+</html>

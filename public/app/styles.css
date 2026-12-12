@@ -1141,3 +1141,8 @@ body.crm .site-header {
 .room-chat-form { display: flex; flex-wrap: wrap; gap: .5rem; }
 .room-chat-form input { flex: 1 1 12rem; min-width: 0; padding: .6rem; font: inherit; }
 #room-chat-status:empty { display: none; }
+.leaderboard-page { max-width: 70rem; margin: auto; padding: 2rem 1rem; }
+.leaderboard-scroll { overflow-x: auto; margin-block: 1.5rem; }
+.leaderboard-page table { width: 100%; border-collapse: collapse; }
+.leaderboard-page caption { text-align: left; font-weight: 700; padding-block: .5rem; }
+.leaderboard-page th, .leaderboard-page td { text-align: left; padding: .6rem; border-bottom: 1px solid #ccc; }

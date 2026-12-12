@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { performance } from 'node:perf_hooks'
+import { createLeaderboard, playerProfile } from './leaderboard.mjs'
 import { aimTableSport } from './table-sports.mjs'
 import { playCards } from './cards.mjs'
 import { shoot } from './billiards.mjs'
@@ -9,6 +10,8 @@ import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, rec
 import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, playSeaBattleAction, playCarcassonneAction, roundSnapshot } from './arcade.mjs'
 
 const assets = new Map([
+  ['/leaderboard', ['text/html', 'public/pages/leaderboard/index.html']],
+  ['/pages/leaderboard/index.js', ['text/javascript', 'public/pages/leaderboard/index.js']],
   // FSD frontend
   ['/', ['text/html', 'public/pages/room/index.html']],
   ['/pages/room/index.js', ['text/javascript', 'public/pages/room/index.js']],
@@ -54,6 +57,7 @@ const catalog = JSON.parse(assets.get('/catalog.json')[1])
 const games = new Map(catalog.filter(game => !game.externalUrl).map(game => [game.id, game]))
 const rooms = new Map()
 const demo = process.argv.includes('--demo')
+const leaderboard = createLeaderboard(process.env.LEADERBOARD_FILE ?? 'leaderboard.ndjson')
 const pilotKey = process.env.PILOT_KEY
 if (pilotKey && !/^[A-Za-z0-9_-]{32,}$/.test(pilotKey)) throw new Error('PILOT_KEY must be a URL-safe random key.')
 const pilotEntry = pilotKey ? '/team/' + pilotKey : null
@@ -73,12 +77,13 @@ function json(res, status, value) {
   res.end(JSON.stringify(value))
 }
 
-async function readJson(req) {
+async function readJson(req, allowEmpty = false) {
   let data = ''
   for await (const chunk of req) {
     data += chunk
     if (data.length > 8192) throw new RequestError(413, 'Команда слишком велика.')
   }
+  if (allowEmpty && !data.trim()) return {}
   try {
     const parsed = JSON.parse(data)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
@@ -97,10 +102,10 @@ function makeRoom() {
   }
 }
 
-function addMember(room, role) {
+function addMember(room, role, identity) {
   const id = randomUUID()
   const token = randomUUID()
-  room.members.set(token, { id, token, role, ready: false, stream: null, lostAt: null })
+  room.members.set(token, { id, token, role, profile: playerProfile(identity), ready: false, stream: null, lostAt: null })
   return { roomId: room.id, token, memberId: id }
 }
 
@@ -127,6 +132,8 @@ function broadcast(room) {
 }
 
 function event(room, name, member, detail) {
+  if (name === 'start') leaderboard.start(room)
+  if (name === 'finish') leaderboard.finish(room)
   recordRoomEvent(room, name, member?.role, detail, performance.now())
   room.log.push({ n: room.version, at: new Date().toISOString(), name, role: member?.role, detail })
   if (room.log.length > 100) room.log.shift()
@@ -463,11 +470,17 @@ const server = createServer(async (req, res) => {
       res.writeHead(308, { Location: '/tic-tac-toe/' })
       return res.end()
     }
+    if (method === 'GET' && path === '/api/leaderboard') {
+      const game = url.searchParams.get('game')
+      if (game && !games.has(game)) throw new RequestError(400, 'Неизвестная игра.')
+      return json(res, 200, leaderboard.snapshot(catalog, game))
+    }
     if (method === 'POST' && path === '/api/rooms') {
+      const identity = await readJson(req, true)
       if (pilotEntry && rooms.size >= 100) throw new RequestError(429, 'Пилот достиг лимита комнат.')
       const room = makeRoom()
       rooms.set(room.id, room)
-      return json(res, 201, addMember(room, 'host'))
+      return json(res, 201, addMember(room, 'host', identity))
     }
     const route = path.match(/^\/api\/rooms\/([a-f0-9-]{36})\/(join|events|pulse|command)$/)
     if (route) {
@@ -475,8 +488,9 @@ const server = createServer(async (req, res) => {
       const room = rooms.get(id)
       if (!room) throw new RequestError(404, 'Комната закрыта или сервер был перезапущен.')
       if (action === 'join' && method === 'POST') {
+        const identity = await readJson(req, true)
         if (room.members.size === 2) throw new RequestError(409, 'В этой комнате уже два игрока.')
-        return json(res, 201, addMember(room, 'guest'))
+        return json(res, 201, addMember(room, 'guest', identity))
       }
       const member = room.members.get(url.searchParams.get('token'))
       if (!member) throw new RequestError(403, 'Гостевой доступ к комнате недействителен.')

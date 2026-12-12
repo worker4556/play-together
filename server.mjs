@@ -3,19 +3,24 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { performance } from 'node:perf_hooks'
 import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, recordRoomEvent } from './analytics.mjs'
-import { advanceRound, createRound, playAction, roundSnapshot } from './arcade.mjs'
+import { advanceRound, createRound, playAction, playChessAction, roundSnapshot } from './arcade.mjs'
 
 const assets = new Map([
   ['/app.js', ['text/javascript', 'public/app.js']],
   ['/arcade.js', ['text/javascript', 'public/arcade.js']],
+  ['/chess-engine.js', ['text/javascript', 'chess-engine.mjs']],
   ['/style.css', ['text/css', 'public/style.css']],
   ['/analytics', ['text/html', 'public/analytics.html']],
   ['/analytics.js', ['text/javascript', 'public/analytics.js']],
+  ['/chess/', ['text/html', 'chess/index.html']],
+  ['/chess/chess.js', ['text/javascript', 'chess/chess.js']],
+  ['/chess/styles.css', ['text/css', 'chess/styles.css']],
+  ['/chess/layout-fix.css', ['text/css', 'chess/layout-fix.css']],
   ['/catalog.json', ['application/json', 'catalog.json']],
   ['/', ['text/html', 'public/index.html']],
 ].map(([url, [mime, file]]) => [url, [mime, readFileSync(new URL(file, import.meta.url))]]))
 const catalog = JSON.parse(assets.get('/catalog.json')[1])
-const games = new Map(catalog.map(game => [game.id, game]))
+const games = new Map(catalog.filter(game => !game.externalUrl).map(game => [game.id, game]))
 const rooms = new Map()
 const demo = process.argv.includes('--demo')
 const pilotKey = process.env.PILOT_KEY
@@ -53,6 +58,7 @@ async function readJson(req) {
 function makeRoom() {
   return {
     id: randomUUID(), gameId: null, chooser: 'host', members: new Map(),
+    chessSide: 'random',
     version: 0, selection: 0, launch: null, round: null, log: [], commands: new Map(),
     analytics: createRoomAnalytics(performance.now()), roundPlayers: new Set(), feedback: new Set(),
   }
@@ -72,6 +78,7 @@ function publicState(room) {
       id, role, ready, connected: !!stream,
     })),
     launch: room.launch, round: roundSnapshot(room.round), serverTime: Date.now(),
+    chessSide: room.chessSide,
     log: room.log.slice(-30),
     demo, pilotEntry,
   }
@@ -100,7 +107,7 @@ function updateBoard(room, now) {
 }
 
 function scheduleRound(room, round) {
-  if (round.finished) return
+  if (round.finished || round.kind === 'chess') return
   setTimeout(() => {
     if (room.round !== round) return
     updateBoard(room, Date.now())
@@ -165,6 +172,26 @@ function apply(room, member, data) {
     }
     return { accepted }
   }
+  if (data.type === 'chess') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = playChessAction(room.round, member.role, data.from, data.to, data.promotion)
+    if (accepted) {
+      recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.chess.status })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
+  if (data.type === 'chessSide') {
+    if (member.role !== 'host') throw new RequestError(403, 'Цвет выбирает ведущий.')
+    if (room.gameId !== 'chess' || room.launch) throw new RequestError(409, 'Сначала выберите шахматы.')
+    if (!['host-white', 'host-black', 'random'].includes(data.value)) throw new RequestError(400, 'Неизвестный вариант цвета.')
+    if (room.chessSide === data.value) return
+    room.chessSide = data.value
+    for (const player of room.members.values()) player.ready = false
+    event(room, 'chessSide', member, { value: data.value })
+    return
+  }
   if (data.type === 'next' && room.round?.finished) {
     room.launch = null
     room.round = null
@@ -182,6 +209,7 @@ function apply(room, member, data) {
     if (!game) throw new RequestError(400, 'Выберите игру из каталога.')
     if (room.gameId === game.id) return
     room.gameId = game.id
+    if (game.id !== 'chess') room.chessSide = 'random'
     room.selection += 1
     for (const player of room.members.values()) player.ready = false
     event(room, 'select', member, { gameId: game.id })
@@ -204,6 +232,12 @@ function apply(room, member, data) {
     const id = randomUUID()
     room.launch = { id, gameId: room.gameId, at: new Date().toISOString() }
     room.round = createRound(room.gameId, Date.now())
+    if (room.gameId === 'chess') {
+      const white = room.chessSide === 'random'
+        ? (Math.random() < 0.5 ? 'host' : 'guest')
+        : (room.chessSide === 'host-white' ? 'host' : 'guest')
+      room.round.colors = { white, black: white === 'host' ? 'guest' : 'host' }
+    }
     room.roundPlayers.clear()
     room.feedback.clear()
     event(room, 'start', member, { gameId: room.gameId, launchId: id })
@@ -251,6 +285,10 @@ const server = createServer(async (req, res) => {
     }
     if (method === 'GET' && path === '/api/analytics') {
       return json(res, 200, analyticsSnapshot(rooms, catalog, demo, startedAt))
+    }
+    if (method === 'GET' && path === '/chess') {
+      res.writeHead(308, { Location: '/chess/' })
+      return res.end()
     }
     if (method === 'POST' && path === '/api/rooms') {
       if (pilotEntry && rooms.size >= 100) throw new RequestError(429, 'Пилот достиг лимита комнат.')

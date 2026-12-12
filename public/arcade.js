@@ -1,3 +1,5 @@
+import { chessLegalMoves } from '/chess-engine.js'
+
 const byId = id => document.getElementById(id)
 const board = byId('arcade-board')
 let current
@@ -9,6 +11,8 @@ let previousState
 let syncedAt
 let syncedNow
 let lastInput = 0
+let chessSelected = null
+const chessGlyph = { K:'♔',Q:'♕',R:'♖',B:'♗',N:'♘',P:'♙',k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟' }
 
 function buttonFor(slot) {
   const button = document.createElement('button')
@@ -89,7 +93,43 @@ function animate() {
 function perform(slot) {
   if (board.children[slot]?.disabled !== false || performance.now() - lastInput < 105) return
   lastInput = performance.now()
-  send(current.wave, slot)
+  send.arcade(current.wave, slot)
+}
+
+function paintChess() {
+  const game = current.chess
+  const ownSide = current.colors?.white === player ? 'w' : 'b'
+  const order = ownSide === 'w' ? [...Array(64).keys()] : [...Array(64).keys()].reverse()
+  const legal = chessSelected === null ? [] : chessLegalMoves(game, chessSelected)
+  board.className = 'arcade-board chess-board'
+  board.replaceChildren(...order.map(index => {
+    const piece = game.board[index]
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'chess-cell ' + ((Math.floor(index / 8) + index % 8) % 2 ? 'dark' : 'light')
+    if (index === chessSelected) button.classList.add('selected-square')
+    if (legal.some(move => move.to === index)) button.classList.add(piece ? 'capture-square' : 'move-square')
+    button.textContent = piece ? chessGlyph[piece] : ''
+    button.setAttribute('aria-label', 'Клетка ' + String.fromCharCode(97 + index % 8) + (8 - Math.floor(index / 8)))
+    button.disabled = !active || game.finished
+    button.onclick = () => {
+      const moves = legal.filter(move => move.to === index)
+      if (moves.length) {
+        let promotion
+        if (moves.some(move => move.promotion)) promotion = prompt('Превратить пешку: Ф, Л, С или К', 'Ф')
+        const map = { 'Ф':'Q', 'Л':'R', 'С':'B', 'К':'N' }
+        send.chess(chessSelected, index, map[String(promotion || 'Ф').toUpperCase()] || 'Q')
+        chessSelected = null
+      } else if (piece && (piece === piece.toUpperCase() ? 'w' : 'b') === ownSide && game.turn === ownSide) chessSelected = index
+      else chessSelected = null
+      paintChess()
+    }
+    return button
+  }))
+  byId('arcade-wave').textContent = ownSide === 'w' ? 'Вы играете белыми' : 'Вы играете чёрными'
+  byId('arcade-clock').textContent = game.status
+  byId('arcade-result').hidden = !game.finished
+  byId('arcade-result').textContent = game.finished ? game.status : ''
 }
 
 export function showArcade(snapshot, role, connected, action) {
@@ -104,6 +144,14 @@ export function showArcade(snapshot, role, connected, action) {
   byId('arcade').hidden = !current
   byId('arcade-result').hidden = !finished
   if (!current) return
+  const chess = current.kind === 'chess'
+  byId('arcade-timer-bar').parentElement.hidden = chess
+  byId('arcade-host').parentElement.parentElement.hidden = chess
+  if (chess) {
+    if (launch !== snapshot.launch?.id) chessSelected = null
+    paintChess()
+    return
+  }
   if (previousState !== snapshot) {
     previousState = snapshot
     syncedNow = snapshot.serverTime

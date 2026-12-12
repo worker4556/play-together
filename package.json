@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node server.mjs",
     "demo": "node server.mjs --demo",
+    "chess": "node chess/server.mjs",
     "test": "node --test"
   }
 }

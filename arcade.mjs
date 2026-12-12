@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto'
+import { createChessGame, playChessMove } from './chess-engine.mjs'
 
 export const roles = ['host', 'guest']
 const rounds = {
@@ -19,6 +20,7 @@ function board(kind, wave, random) {
 }
 
 export function createRound(kind, now, random = randomInt) {
+  if (kind === 'chess') return { kind, chess: createChessGame(), colors: { white: 'host', black: 'guest' }, finished: false, scores: { host: 0, guest: 0 } }
   const config = rounds[kind]
   const startsAt = now + 2400
   return {
@@ -30,6 +32,7 @@ export function createRound(kind, now, random = randomInt) {
 }
 
 export function advanceRound(round, now, connected = roles, random = randomInt) {
+  if (round.kind === 'chess') return false
   if (round.finished || now < round.waveEndsAt) return false
   while (now >= round.waveEndsAt) {
     if (round.kind === 'flight') {
@@ -46,6 +49,15 @@ export function advanceRound(round, now, connected = roles, random = randomInt) 
     round.board = board(round.kind, round.wave, random)
     round.acted = []
   }
+  return true
+}
+
+export function playChessAction(round, role, from, to, promotion) {
+  if (round.kind !== 'chess' || round.finished) return false
+  const next = playChessMove(round.chess, round.colors?.white === role ? 'w' : 'b', from, to, promotion)
+  if (!next) return false
+  round.chess = next
+  round.finished = next.finished
   return true
 }
 

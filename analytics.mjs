@@ -86,7 +86,7 @@ export function analyticsSnapshot(rooms, catalog, demo, startedAt) {
   const durations = []
   const outages = []
   const reliability = { disconnects: 0, recovered: 0, medianOfflineMs: null, ignoredRepeats: 0 }
-  const games = catalog.map(({ id, title }) => ({
+  const games = catalog.filter(game => !game.externalUrl).map(({ id, title }) => ({
     id, title, selectedRooms: 0, starts: 0, bothPlayed: 0, easy: 0, difficult: 0,
   }))
   for (const { analytics: stats } of rooms.values()) {

@@ -103,6 +103,13 @@ function arcadeInput(wave, slot) {
   }).catch(() => {})
 }
 
+function chessInput(from, to, promotion) {
+  if (!connected || !state.round || state.round.finished) return
+  post(path('command'), {
+    id: commandId(), type: 'chess', launchId: state.launch.id, from, to, promotion,
+  }).catch(() => {})
+}
+
 async function command(body, replay = false) {
   if (!connected || pending) return
   pending = true
@@ -142,21 +149,33 @@ function render() {
   const hint = nextStep(host, chooser, bothReady)
   const focusedGame = document.activeElement?.dataset.game
   const catalogButtons = games.map(game => {
+    const external = !!game.externalUrl
     const selected = state.gameId === game.id
-    const button = element('button', 'game')
+    const button = element(external ? 'a' : 'button', 'game')
     button.dataset.game = game.id
-    button.disabled = !editable
-    button.setAttribute('aria-pressed', String(selected))
+    if (external) {
+      button.href = game.externalUrl
+      button.target = '_blank'
+      button.rel = 'noopener'
+      button.setAttribute('aria-label', game.title + ' · открыть отдельную игру')
+    } else {
+      button.disabled = !editable
+      button.setAttribute('aria-pressed', String(selected))
+    }
     const symbol = element('span', 'game-symbol ' + game.id, game.symbol)
     symbol.setAttribute('aria-hidden', 'true')
     const copy = element('span', 'game-copy')
     copy.append(element('strong', '', game.title), element('span', 'muted', game.category + ' · ' + game.detail))
     button.append(symbol, copy)
-    if (selected) button.append(element('span', 'selected', 'Выбрана'))
-    button.onclick = () => command({ type: 'select', gameId: game.id })
+    if (external) button.append(element('span', 'selected', 'Открыть ↗'))
+    else if (selected) button.append(element('span', 'selected', 'Выбрана'))
+    if (!external) button.onclick = () => command({ type: 'select', gameId: game.id })
     return button
   })
   byId('catalog').replaceChildren(...catalogButtons)
+  byId('chess-side-wrap').hidden = state.gameId !== 'chess' || !!state.launch
+  byId('chess-side').value = state.chessSide || 'random'
+  byId('chess-side').disabled = !host || !connected || pending
   if (focusedGame && editable) catalogButtons.find(button => button.dataset.game === focusedGame)?.focus({ preventScroll: true })
   byId('game-selection').hidden = !!state.launch
   byId('catalog-hint').textContent = chooser ? 'Сейчас ваш ход выбрать игру.' : 'Следующую игру выбирает напарник.'
@@ -175,7 +194,7 @@ function render() {
   byId('next').textContent = state.chooser === 'host' ? 'Передать выбор другу' : 'Вернуть выбор ведущему'
   byId('next').disabled = !connected || pending
   byId('launch').hidden = !state.launch
-  showArcade(state, me.role, connected, arcadeInput)
+  showArcade(state, me.role, connected, { arcade: arcadeInput, chess: chessInput })
   if (state.launch) {
     const game = games.find(game => game.id === state.launch.gameId)
     byId('launch-label').textContent = 'Старт ' + state.launch.id.slice(0, 8).toUpperCase()
@@ -231,6 +250,7 @@ function eventLabel({ name, role, detail }) {
     case 'disconnect': return label + ' потерял связь'
     case 'reconnect': return label + ' вернулся · ' + detail.offlineMs + ' мс вне комнаты'
     case 'select': return label + ' выбрал игру · ' + games.find(game => game.id === detail.gameId).title
+    case 'chessSide': return 'Ведущий выбрал цвет · ' + ({ 'host-white':'белые', 'host-black':'чёрные', random:'случайно' }[detail.value])
     case 'ready': return label + (detail.value ? ' готов' : ' снял готовность')
     case 'start': return 'Совместный старт · ' + detail.launchId.slice(0, 8).toUpperCase()
     case 'finish': return 'Раунд завершён · командный счёт ' + detail.score
@@ -290,6 +310,7 @@ byId('ready').onclick = () => command({
 byId('start').onclick = () => command({ type: 'start' })
 byId('feedback-easy').onclick = () => submitFeedback('easy')
 byId('feedback-difficult').onclick = () => submitFeedback('difficult')
+byId('chess-side').onchange = event => command({ type: 'chessSide', value: event.target.value })
 byId('next').onclick = () => command({ type: 'next' })
 byId('replay').onclick = () => command(lastStart, true)
 byId('pause').onclick = () => {

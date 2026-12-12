@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { performance } from 'node:perf_hooks'
-import { advanceRound, createRound, playAction } from './arcade.mjs'
+import { advanceRound, createRound, playAction, playChessAction } from './arcade.mjs'
 
 async function startServer(t, pilotKey = '') {
   const server = spawn(process.execPath, ['server.mjs', '--demo'], {
@@ -116,6 +116,12 @@ test('два игрока проходят три игры, восстанавл
   assert.equal(empty.reliability.medianOfflineMs, null)
   const page = await fetch(origin + '/analytics', { signal })
   assert.match(await page.text(), /От комнаты до игры/)
+  const chessRedirect = await fetch(origin + '/chess', { redirect: 'manual', signal })
+  assert.equal(chessRedirect.status, 308)
+  assert.equal(chessRedirect.headers.get('location'), '/chess/')
+  const chessPage = await fetch(origin + '/chess/', { signal })
+  assert.equal(chessPage.status, 200)
+  assert.match(await chessPage.text(), /<h1>Шахматы<\/h1>/)
 
   assert.equal((await post('/api/rooms')).status, 201)
   const invitedRoom = (await post('/api/rooms')).data
@@ -252,7 +258,19 @@ test('два игрока проходят три игры, восстанавл
     ['slash', 1, 1, 1, 1, 1],
     ['pulse', 1, 1, 1, 1, 0],
     ['flight', 1, 1, 1, 0, 0],
+    ['chess', 0, 0, 0, 0, 0],
   ])
+})
+
+test('шахматы синхронно принимают только ход нужного игрока', () => {
+  const round = createRound('chess', Date.now())
+  assert.equal(playChessAction(round, 'guest', 12, 28), false)
+  assert.equal(playChessAction(round, 'host', 52, 36), true)
+  assert.equal(round.chess.board[36], 'P')
+  assert.equal(round.chess.turn, 'b')
+  assert.equal(playChessAction(round, 'host', 51, 35), false)
+  assert.equal(playChessAction(round, 'guest', 12, 28), true)
+  assert.deepEqual(round.chess.history, ['e4', 'e5'])
 })
 
 test('полёт оценивает выбранный коридор для каждого игрока на границе волны', () => {

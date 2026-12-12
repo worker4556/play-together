@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { performance } from 'node:perf_hooks'
-import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, playSeaBattleAction, roundSnapshot } from './arcade.mjs'
+import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, playSeaBattleAction, playCarcassonneAction, roundSnapshot } from './arcade.mjs'
+import { carcassonneLegalPlacements } from './carcassonne-engine.mjs'
 
 async function startServer(t, pilotKey = '') {
   const server = spawn(process.execPath, ['server.mjs', '--demo'], {
@@ -264,6 +265,7 @@ test('два игрока проходят три игры, восстанавл
     ['backgammon', 0, 0, 0, 0, 0],
     ['uno', 0, 0, 0, 0, 0],
     ['sea-battle', 0, 0, 0, 0, 0],
+    ['carcassonne', 0, 0, 0, 0, 0],
   ])
 })
 
@@ -354,6 +356,21 @@ test('морской бой скрывает флот соперника и оп
   assert.equal(playSeaBattleAction(round,'host',{kind:'fire',cell:0}),true)
   assert.equal(round.finished,true)
   assert.equal(round.seaBattle.winner,'host')
+})
+
+test('Каркассон проверяет очередь и совпадение граней тайлов', () => {
+  const round=createRound('carcassonne',Date.now())
+  const snapshot=roundSnapshot(round,'host').carcassonne
+  assert.equal(snapshot.deck,undefined)
+  assert.equal(snapshot.deckCount,44)
+  assert.equal(playCarcassonneAction(round,'guest',{kind:'rotate'}),false)
+  round.carcassonne.currentTile={id:'test',name:'Прямая дорога',edges:['field','road','field','road'],center:'road'}
+  const place=carcassonneLegalPlacements(round.carcassonne)[0]
+  assert.ok(place)
+  assert.equal(playCarcassonneAction(round,'host',{kind:'place',...place}),true)
+  assert.equal(round.carcassonne.board.length,2)
+  assert.equal(round.carcassonne.turn,'guest')
+  assert.ok(round.scores.host>0)
 })
 
 test('полёт оценивает выбранный коридор для каждого игрока на границе волны', () => {

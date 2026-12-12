@@ -1,6 +1,7 @@
 import { chessLegalMoves } from '/chess-engine.js'
 import { checkersLegalMoves } from '/checkers-engine.js'
 import { backgammonLegalMoves } from '/backgammon-engine.js'
+import { carcassonneLegalPlacements } from '/carcassonne-engine.js'
 
 const byId = id => document.getElementById(id)
 const board = byId('arcade-board')
@@ -257,6 +258,19 @@ function paintSeaBattle(){
   byId('arcade-result').hidden=!game.finished;byId('arcade-result').textContent=game.finished?game.status:''
 }
 
+const terrainMark={city:'Г',road:'Д',field:'·'}
+function carcassonneTile(tile,rotation){const node=document.createElement('span'),edges=tile.edges.map((_,i)=>tile.edges[(i-rotation+4)%4]);node.className=`carcassonne-tile center-${tile.center}`;node.innerHTML=`<i class="north ${edges[0]}">${terrainMark[edges[0]]}</i><i class="east ${edges[1]}">${terrainMark[edges[1]]}</i><i class="south ${edges[2]}">${terrainMark[edges[2]]}</i><i class="west ${edges[3]}">${terrainMark[edges[3]]}</i><b>${tile.center==='monastery'?'⌂':''}</b>`;return node}
+function paintCarcassonne(){
+  const game=current.carcassonne,isTurn=game.turn===player,legal=carcassonneLegalPlacements(game)
+  board.className='arcade-board carcassonne-board'
+  const toolbar=document.createElement('div');toolbar.className='carcassonne-toolbar'
+  const preview=document.createElement('div');preview.className='carcassonne-preview';preview.append(carcassonneTile(game.currentTile,game.rotation),document.createTextNode(game.currentTile?.name||'Колода закончилась'))
+  const rotate=document.createElement('button');rotate.className='secondary';rotate.textContent='Повернуть ↻';rotate.disabled=!active||!isTurn||game.finished;rotate.onclick=()=>send.carcassonne({kind:'rotate'});toolbar.append(preview,rotate,document.createTextNode(`Ведущий ${game.scores.host} · Друг ${game.scores.guest} · В колоде ${game.deckCount}`))
+  const map=document.createElement('div');map.className='carcassonne-map';const placed=new Map(game.board.map(item=>[`${item.x},${item.y}`,item]))
+  for(let y=0;y<9;y++)for(let x=0;x<9;x++){const cell=document.createElement('button'),item=placed.get(`${x},${y}`),allowed=legal.some(place=>place.x===x&&place.y===y);cell.className=`carcassonne-cell${allowed?' legal-tile':''}`;cell.disabled=!active||!isTurn||!allowed;if(item)cell.append(carcassonneTile(item.tile,item.rotation));cell.onclick=()=>send.carcassonne({kind:'place',x,y});map.append(cell)}
+  board.append(toolbar,map);byId('arcade-wave').textContent=isTurn?'Ваш ход':'Ход соперника';byId('arcade-clock').textContent=game.status;byId('arcade-result').hidden=!game.finished;byId('arcade-result').textContent=game.finished?game.status:''
+}
+
 export function showArcade(snapshot, role, connected, action) {
   const changed = launch !== snapshot.launch?.id || current?.wave !== snapshot.round?.wave
   const finished = snapshot.round?.finished
@@ -275,7 +289,8 @@ export function showArcade(snapshot, role, connected, action) {
   const backgammon = current.kind === 'backgammon'
   const uno = current.kind === 'uno'
   const seaBattle = current.kind === 'sea-battle'
-  const boardGame = chess || checkers || ticTacToe || backgammon || uno || seaBattle
+  const carcassonne = current.kind === 'carcassonne'
+  const boardGame = chess || checkers || ticTacToe || backgammon || uno || seaBattle || carcassonne
   byId('arcade-timer-bar').parentElement.hidden = boardGame
   byId('arcade-host').parentElement.parentElement.hidden = boardGame
   if (chess) {
@@ -301,6 +316,10 @@ export function showArcade(snapshot, role, connected, action) {
   }
   if (seaBattle) {
     paintSeaBattle()
+    return
+  }
+  if (carcassonne) {
+    paintCarcassonne()
     return
   }
   if (previousState !== snapshot) {

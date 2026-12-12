@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { performance } from 'node:perf_hooks'
 import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, recordRoomEvent } from './analytics.mjs'
-import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, playSeaBattleAction, roundSnapshot } from './arcade.mjs'
+import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, playSeaBattleAction, playCarcassonneAction, roundSnapshot } from './arcade.mjs'
 
 const assets = new Map([
   ['/app.js', ['text/javascript', 'public/app.js']],
@@ -119,7 +119,7 @@ function updateBoard(room, now) {
 }
 
 function scheduleRound(room, round) {
-  if (round.finished || ['chess', 'checkers', 'tic-tac-toe', 'backgammon', 'uno', 'sea-battle'].includes(round.kind)) return
+  if (round.finished || ['chess', 'checkers', 'tic-tac-toe', 'backgammon', 'uno', 'sea-battle', 'carcassonne'].includes(round.kind)) return
   setTimeout(() => {
     if (room.round !== round) return
     updateBoard(room, Date.now())
@@ -246,6 +246,16 @@ function apply(room, member, data) {
     if (accepted) {
       if (data.kind === 'fire') recordPlay(room, member.role)
       if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.seaBattle.status })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
+  if (data.type === 'carcassonne') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = playCarcassonneAction(room.round, member.role, data)
+    if (accepted) {
+      if (data.kind === 'place') recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { score: room.round.scores.host + room.round.scores.guest, result: room.round.carcassonne.status })
       else broadcast(room)
     }
     return { accepted }

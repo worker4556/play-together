@@ -144,6 +144,11 @@ function seaBattleInput(action) {
   post(path('command'), { id: commandId(), type: 'seaBattle', launchId: state.launch.id, ...action }).catch(() => {})
 }
 
+function carcassonneInput(action) {
+  if (!connected || !state.round || state.round.finished) return
+  post(path('command'), { id: commandId(), type: 'carcassonne', launchId: state.launch.id, ...action }).catch(() => {})
+}
+
 async function command(body, replay = false) {
   if (!connected || pending) return
   pending = true
@@ -231,7 +236,7 @@ function render() {
   byId('next').textContent = state.chooser === 'host' ? 'Передать выбор другу' : 'Вернуть выбор ведущему'
   byId('next').disabled = !connected || pending
   byId('launch').hidden = !state.launch
-  showArcade(state, me.role, connected, { arcade: arcadeInput, chess: chessInput, checkers: checkersInput, ticTacToe: ticTacToeInput, backgammonRoll, backgammonMove, uno: unoInput, seaBattle: seaBattleInput })
+  showArcade(state, me.role, connected, { arcade: arcadeInput, chess: chessInput, checkers: checkersInput, ticTacToe: ticTacToeInput, backgammonRoll, backgammonMove, uno: unoInput, seaBattle: seaBattleInput, carcassonne: carcassonneInput })
   if (state.launch) {
     const game = games.find(game => game.id === state.launch.gameId)
     byId('launch-label').textContent = 'Старт ' + state.launch.id.slice(0, 8).toUpperCase()

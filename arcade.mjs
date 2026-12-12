@@ -5,6 +5,7 @@ import { createTicTacToeGame, playTicTacToeMove } from './tic-tac-toe-engine.mjs
 import { createBackgammonGame, rollBackgammonDice, playBackgammonMove } from './backgammon-engine.mjs'
 import { createUnoGame, declareUno, playUnoCard, drawUnoCard, keepUnoCard, resolveWild4, unoSnapshot } from './uno-engine.mjs'
 import { createSeaBattleGame, rerollSeaBattleFleet, readySeaBattleFleet, fireSeaBattle, seaBattleSnapshot } from './sea-battle-engine.mjs'
+import { createCarcassonneGame, rotateCarcassonneTile, placeCarcassonneTile } from './carcassonne-engine.mjs'
 
 export const roles = ['host', 'guest']
 const rounds = {
@@ -31,6 +32,7 @@ export function createRound(kind, now, random = randomInt) {
   if (kind === 'backgammon') return { kind, backgammon: createBackgammonGame(), colors: { white: 'host', black: 'guest' }, finished: false, scores: { host: 0, guest: 0 } }
   if (kind === 'uno') return { kind, uno: createUnoGame(), finished: false, scores: { host: 0, guest: 0 } }
   if (kind === 'sea-battle') return { kind, seaBattle: createSeaBattleGame(), finished: false, scores: { host: 0, guest: 0 } }
+  if (kind === 'carcassonne') return { kind, carcassonne: createCarcassonneGame(), finished: false, scores: { host: 0, guest: 0 } }
   const config = rounds[kind]
   const startsAt = now + 2400
   return {
@@ -42,7 +44,7 @@ export function createRound(kind, now, random = randomInt) {
 }
 
 export function advanceRound(round, now, connected = roles, random = randomInt) {
-  if (['chess', 'checkers', 'tic-tac-toe', 'backgammon', 'uno', 'sea-battle'].includes(round.kind)) return false
+  if (['chess', 'checkers', 'tic-tac-toe', 'backgammon', 'uno', 'sea-battle', 'carcassonne'].includes(round.kind)) return false
   if (round.finished || now < round.waveEndsAt) return false
   while (now >= round.waveEndsAt) {
     if (round.kind === 'flight') {
@@ -126,6 +128,15 @@ export function playSeaBattleAction(round,role,action){
   round.seaBattle=next;round.finished=next.finished;return true
 }
 
+export function playCarcassonneAction(round,role,action){
+  if(round.kind!=='carcassonne'||round.finished)return false
+  let next
+  if(action.kind==='rotate')next=rotateCarcassonneTile(round.carcassonne,role)
+  if(action.kind==='place')next=placeCarcassonneTile(round.carcassonne,role,action.x,action.y)
+  if(!next)return false
+  round.carcassonne=next;round.scores={...next.scores};round.finished=next.finished;return true
+}
+
 export function playAction(round, role, wave, slot, now) {
   const size = round.kind === 'pulse' ? 9 : 3
   if (round.finished || wave !== round.wave || now < round.startsAt || now >= round.waveEndsAt ||
@@ -149,6 +160,10 @@ export function roundSnapshot(round, role) {
   if (!round) return null
   if(round.kind==='uno')return {...round,uno:unoSnapshot(round.uno,role)}
   if(round.kind==='sea-battle')return {...round,seaBattle:seaBattleSnapshot(round.seaBattle,role)}
+  if(round.kind==='carcassonne'){
+    const {deck,...visible}=round.carcassonne
+    return {...round,carcassonne:{...visible,deckCount:deck.length}}
+  }
   const { lastAction, ...visible } = round
   return visible
 }

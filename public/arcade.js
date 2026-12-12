@@ -69,17 +69,17 @@ function targetLabel(target) {
 
 function animate() {
   if (!current || current.finished) return
-  const now = syncedNow + performance.now() - syncedAt
+  const now = current.pausedAt ?? (syncedNow + performance.now() - syncedAt)
   const left = current.waveEndsAt - now
   const progress = Math.max(0, Math.min(1, 1 - left / current.waveMs))
   const started = now >= current.startsAt
-  byId('arcade-clock').textContent = started
+  byId('arcade-clock').textContent = current.pausedAt !== null ? 'Пауза · ждём игрока' : started
     ? Math.max(0, (current.endsAt - now) / 1000).toFixed(1) + ' с'
     : 'Старт через ' + Math.ceil((current.startsAt - now) / 1000)
   byId('arcade-timer-bar').style.width = (left > 0 ? (1 - progress) * 100 : 0) + '%'
   board.style.setProperty('--travel', progress.toFixed(3))
   board.classList.toggle('in-range', progress >= 0.5)
-  const canPlay = active && started && left > 0 && (current.kind !== 'slash' || progress >= 0.5)
+  const canPlay = active && current.pausedAt === null && started && left > 0 && (current.kind !== 'slash' || progress >= 0.5)
   for (const button of board.children) {
     const disabled = !canPlay || button.dataset.playable !== 'true'
     if (button.disabled !== disabled) button.disabled = disabled

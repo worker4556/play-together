@@ -25,12 +25,12 @@ export function createRound(kind, now, random = randomInt) {
     kind, startsAt, waveEndsAt: startsAt + config.waveMs, endsAt: startsAt + config.waveMs * config.waves,
     wave: 0, waveMs: config.waveMs, waves: config.waves, goal: config.goal,
     board: board(kind, 0, random), scores: { host: 0, guest: 0 }, lanes: { host: 0, guest: 2 },
-    acted: [], lastAction: { host: -Infinity, guest: -Infinity }, finished: false,
+    acted: [], lastAction: { host: -Infinity, guest: -Infinity }, finished: false, pausedAt: null,
   }
 }
 
 export function advanceRound(round, now, connected = roles, random = randomInt) {
-  if (round.finished || now < round.waveEndsAt) return false
+  if (round.finished || round.pausedAt !== null || now < round.waveEndsAt) return false
   while (now >= round.waveEndsAt) {
     if (round.kind === 'flight') {
       for (const role of connected) {
@@ -49,9 +49,25 @@ export function advanceRound(round, now, connected = roles, random = randomInt) 
   return true
 }
 
+export function pauseRound(round, now) {
+  if (!round || round.finished || round.pausedAt !== null) return false
+  round.pausedAt = now
+  return true
+}
+
+export function resumeRound(round, now) {
+  if (!round || round.pausedAt === null) return false
+  const downtime = now - round.pausedAt
+  round.startsAt += downtime
+  round.waveEndsAt += downtime
+  round.endsAt += downtime
+  round.pausedAt = null
+  return true
+}
+
 export function playAction(round, role, wave, slot, now) {
   const size = round.kind === 'pulse' ? 9 : 3
-  if (round.finished || wave !== round.wave || now < round.startsAt || now >= round.waveEndsAt ||
+  if (round.finished || round.pausedAt !== null || wave !== round.wave || now < round.startsAt || now >= round.waveEndsAt ||
       !Number.isInteger(slot) || slot < 0 || slot >= size || now - round.lastAction[role] < 100) return false
   if (round.kind === 'slash' && (round.waveEndsAt - now) / round.waveMs > 0.5) return false
   if (round.kind === 'flight') {

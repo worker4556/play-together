@@ -188,6 +188,8 @@ function render() {
   byId('next').hidden = !host || !state.round?.finished
   byId('next').textContent = state.chooser === 'host' ? 'Передать выбор другу' : 'Вернуть выбор ведущему'
   byId('next').disabled = !connected || pending
+  byId('rematch').hidden = !host || !state.round?.finished
+  byId('rematch').disabled = !connected || pending
   byId('launch').hidden = !state.launch
   showArcade(state, me.role, connected, arcadeInput)
   if (state.launch) {
@@ -216,8 +218,8 @@ function render() {
 function nextStep(host, chooser, bothReady) {
   if (!connected) return 'Дождитесь восстановления связи.'
   if (state.launch) return state.round.finished
-    ? (host ? 'Раунд завершён. Нажмите «Передать выбор», чтобы начать следующий.' : 'Раунд завершён. Дождитесь, пока ведущий передаст выбор.')
-    : 'Сыграйте на общий результат.'
+    ? (host ? 'Можно сыграть ещё раз или передать выбор игры.' : 'Ведущий может повторить игру или передать вам выбор.')
+    : (state.round.pausedAt !== null ? 'Раунд на паузе. Продолжим, когда оба будут на связи.' : 'Сыграйте на общий результат.')
   if (!state.gameId) return chooser ? 'Выберите игру.' : 'Дождитесь выбора игры.'
   if (bothReady) return host ? 'Оба готовы. Можно начинать.' : 'Оба готовы. Ведущий запустит игру.'
   if (state.members.length < 2) return 'Откройте ссылку приглашения во втором профиле.'
@@ -253,6 +255,7 @@ function eventLabel({ name, role, detail }) {
     case 'finish': return 'Раунд завершён · командный счёт ' + detail.score
     case 'duplicate': return 'Повтор команды обработан без нового действия · ' + detail.type
     case 'next': return 'Выбор передан · ' + (detail.chooser === 'guest' ? 'другу' : 'ведущему')
+    case 'rematch': return 'Та же игра выбрана для нового раунда'
     default: return name
   }
 }
@@ -308,6 +311,7 @@ byId('start').onclick = () => command({ type: 'start' })
 byId('feedback-easy').onclick = () => submitFeedback('easy')
 byId('feedback-difficult').onclick = () => submitFeedback('difficult')
 byId('next').onclick = () => command({ type: 'next' })
+byId('rematch').onclick = () => command({ type: 'rematch' })
 byId('replay').onclick = () => command(lastStart, true)
 byId('reconnect').onclick = reconnect
 byId('pause').onclick = () => {

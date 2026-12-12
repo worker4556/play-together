@@ -49,7 +49,7 @@ test('командная ссылка открывает нужную комна
   assert.equal((await report.json()).funnel.created, 1)
 })
 
-test('два игрока проходят три игры, восстанавливают связь и передают выбор', { timeout: 60000 }, async t => {
+test('два игрока проходят три игры, восстанавливают раунд и запускают повтор', { timeout: 85000 }, async t => {
   const { origin, signal } = await startServer(t)
 
   async function post(path, body = {}) {
@@ -152,7 +152,7 @@ test('два игрока проходят три игры, восстанавл
   console.log('Потеря сигнала: статус изменился за ' + Math.round(performance.now() - silenceStart) + ' мс')
   guestEvents.close()
   const reconnectStart = performance.now()
-  const restored = await subscribe(guest)
+  let restored = await subscribe(guest)
   const restoredState = await restored.until(bothConnected)
   console.log('Переподключение: снимок за ' + Math.round(performance.now() - reconnectStart) + ' мс')
   assert.equal(restoredState.members.find(m => m.role === 'guest').id, guest.memberId)
@@ -187,6 +187,17 @@ test('два игрока проходят три игры, восстанавл
   assert.equal((await act(guest, guestStart, slashTargets[1])).data.accepted, true)
   const played = await restored.until(s => s.round.scores.host === 1 && s.round.scores.guest === 1)
   assert.equal(played.launch.id, hostStart.launch.id)
+  restored.close()
+  const paused = await hostEvents.until(s => s.round?.pausedAt !== null && s.round?.pausedAt !== undefined)
+  assert.deepEqual(paused.round.scores, played.round.scores)
+  assert.equal((await act(host, paused, slashTargets[0])).data.accepted, false)
+  await new Promise(resolve => setTimeout(resolve, paused.round.waveMs))
+  restored = await subscribe(guest)
+  const resumed = await restored.until(s => s.round?.pausedAt === null && bothConnected(s))
+  assert.equal(resumed.launch.id, played.launch.id)
+  assert.equal(resumed.round.wave, paused.round.wave)
+  assert.deepEqual(resumed.round.scores, paused.round.scores)
+  assert.ok(resumed.round.endsAt >= paused.round.endsAt + paused.round.waveMs)
   const finished = await hostEvents.until(s => s.round.finished)
   assert.equal(finished.log.at(-1).name, 'finish')
 
@@ -237,6 +248,21 @@ test('два игрока проходят три игры, восстанавл
   const bothScored = s => s.launch?.id === hostFlight.launch.id && s.round.scores.host === 1 && s.round.scores.guest === 1
   const [hostResult, guestResult] = await Promise.all([hostEvents.until(bothScored), restored.until(bothScored)])
   assert.deepEqual(hostResult.round.scores, guestResult.round.scores)
+  await hostEvents.until(s => s.launch?.id === hostFlight.launch.id && s.round.finished)
+  assert.equal((await send(guest, 'rematch')).status, 403)
+  assert.equal((await send(host, 'rematch')).status, 200)
+  const rematch = await restored.until(s => !s.launch && s.gameId === 'flight')
+  assert.equal(rematch.chooser, flightSelected.chooser)
+  assert.deepEqual(rematch.members.map(m => m.id), hostStart.members.map(m => m.id))
+  assert.equal((await send(host, 'start')).status, 409)
+  await Promise.all([host, guest].map(async client => {
+    assert.equal((await send(client, 'ready', { value: true, selection: rematch.selection })).status, 200)
+  }))
+  assert.equal((await send(host, 'start')).status, 200)
+  const retryRound = await restored.until(s => !!s.launch)
+  assert.notEqual(retryRound.launch.id, hostFlight.launch.id)
+  assert.equal(retryRound.launch.gameId, 'flight')
+  assert.deepEqual(retryRound.round.scores, { host: 0, guest: 0 })
 
   const report = await analytics()
   assert.deepEqual(report.funnel, { created: 3, guestConnected: 2, bothReady: 1, started: 1, bothPlayed: 1 })
@@ -251,7 +277,7 @@ test('два игрока проходят три игры, восстанавл
     [id, selectedRooms, starts, bothPlayed, easy, difficult]), [
     ['slash', 1, 1, 1, 1, 1],
     ['pulse', 1, 1, 1, 1, 0],
-    ['flight', 1, 1, 1, 0, 0],
+    ['flight', 1, 2, 1, 0, 0],
   ])
 })
 

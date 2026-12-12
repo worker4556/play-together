@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { performance } from 'node:perf_hooks'
 import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, recordRoomEvent } from './analytics.mjs'
-import { advanceRound, createRound, playAction, roundSnapshot } from './arcade.mjs'
+import { advanceRound, createRound, pauseRound, playAction, resumeRound, roundSnapshot } from './arcade.mjs'
 
 const assets = new Map([
   ['/app.js', ['text/javascript', 'public/app.js']],
@@ -100,8 +100,8 @@ function updateBoard(room, now) {
 }
 
 function scheduleRound(room, round) {
-  if (round.finished) return
-  setTimeout(() => {
+  if (round.finished || round.pausedAt !== null) return
+  room.roundTimer = setTimeout(() => {
     if (room.round !== round) return
     updateBoard(room, Date.now())
     scheduleRound(room, round)
@@ -110,6 +110,11 @@ function scheduleRound(room, round) {
 
 function disconnect(room, member, stream) {
   if (member.stream !== stream) return
+  const now = Date.now()
+  if (room.round && !room.round.finished) {
+    updateBoard(room, now)
+    if (pauseRound(room.round, now)) clearTimeout(room.roundTimer)
+  }
   member.stream = null
   member.ready = false
   member.lostAt = performance.now()
@@ -135,6 +140,9 @@ function connect(room, member, res) {
   }
   const offlineMs = member.lostAt === null ? null : Math.round(performance.now() - member.lostAt)
   member.lostAt = null
+  if ([...room.members.values()].every(player => player.stream) && resumeRound(room.round, Date.now())) {
+    scheduleRound(room, room.round)
+  }
   event(room, offlineMs === null ? 'connect' : 'reconnect', member, offlineMs === null ? undefined : { offlineMs })
 }
 
@@ -151,7 +159,7 @@ function apply(room, member, data) {
     recordFeedback(room, data.vote)
     return
   }
-  if ((data.type === 'next' || data.type === 'start') && member.role !== 'host') {
+  if (['next', 'start', 'rematch'].includes(data.type) && member.role !== 'host') {
     throw new RequestError(403, 'Это действие доступно ведущему.')
   }
   if (data.type === 'arcade') {
@@ -165,14 +173,18 @@ function apply(room, member, data) {
     }
     return { accepted }
   }
-  if (data.type === 'next' && room.round?.finished) {
+  if (['next', 'rematch'].includes(data.type) && room.round?.finished) {
     room.launch = null
     room.round = null
-    room.gameId = null
-    room.chooser = room.chooser === 'host' ? 'guest' : 'host'
     room.selection += 1
     for (const player of room.members.values()) player.ready = false
-    event(room, 'next', member, { chooser: room.chooser })
+    if (data.type === 'next') {
+      room.gameId = null
+      room.chooser = room.chooser === 'host' ? 'guest' : 'host'
+      event(room, 'next', member, { chooser: room.chooser })
+    } else {
+      event(room, 'rematch', member)
+    }
     return
   }
   if (room.launch) throw new RequestError(409, 'Сессия уже началась. Сначала вернитесь в комнату.')

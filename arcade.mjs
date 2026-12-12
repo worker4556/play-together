@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto'
+import { billiards, createBilliards } from './billiards.mjs'
 import { createChessGame, playChessMove } from './chess-engine.mjs'
 import { createCheckersGame, playCheckersMove } from './checkers-engine.mjs'
 import { createTicTacToeGame, playTicTacToeMove } from './tic-tac-toe-engine.mjs'
@@ -26,6 +27,7 @@ function board(kind, wave, random) {
 }
 
 export function createRound(kind, now, random = randomInt) {
+  if (Object.hasOwn(billiards, kind)) return createBilliards(kind)
   if (kind === 'chess') return { kind, chess: createChessGame(), colors: { white: 'host', black: 'guest' }, finished: false, scores: { host: 0, guest: 0 } }
   if (kind === 'checkers') return { kind, checkers: createCheckersGame(), colors: { white: 'host', black: 'guest' }, finished: false, scores: { host: 0, guest: 0 } }
   if (kind === 'tic-tac-toe') return { kind, ticTacToe: createTicTacToeGame(), symbols: { X: 'host', O: 'guest' }, finished: false, scores: { host: 0, guest: 0 } }
@@ -44,6 +46,7 @@ export function createRound(kind, now, random = randomInt) {
 }
 
 export function advanceRound(round, now, connected = roles, random = randomInt) {
+  if (Object.hasOwn(billiards, round.kind)) return false
   if (['chess', 'checkers', 'tic-tac-toe', 'backgammon', 'uno', 'sea-battle', 'carcassonne'].includes(round.kind)) return false
   if (round.finished || now < round.waveEndsAt) return false
   while (now >= round.waveEndsAt) {
@@ -138,6 +141,7 @@ export function playCarcassonneAction(round,role,action){
 }
 
 export function playAction(round, role, wave, slot, now) {
+  if (!Object.hasOwn(rounds, round.kind)) return false
   const size = round.kind === 'pulse' ? 9 : 3
   if (round.finished || wave !== round.wave || now < round.startsAt || now >= round.waveEndsAt ||
       !Number.isInteger(slot) || slot < 0 || slot >= size || now - round.lastAction[role] < 100) return false

@@ -56,6 +56,7 @@ export function placeCarcassonneTile(game,role,x,y){
   const next=clone(game),tile=next.currentTile
   next.board.push({x,y,tile,rotation:next.rotation,role});const points=tileScore({ ...tile, edges:rotated(tile.edges,next.rotation) });next.scores[role]+=points
   next.history.push({role,x,y,tile:tile.name,points});next.currentTile=next.deck.pop()||null;next.rotation=0;next.turn=other(role)
+  while(next.currentTile && ![0,1,2,3].some(rotation=>carcassonneLegalPlacements(next,rotation).length)) next.currentTile=next.deck.pop()||null
   if(!next.currentTile){next.finished=true;next.winner=next.scores.host===next.scores.guest?'draw':next.scores.host>next.scores.guest?'host':'guest';next.status=next.winner==='draw'?'Ничья.':`Победил ${next.winner==='host'?'ведущий':'друг'}!`}
   else next.status=`Ход ${next.turn==='host'?'ведущего':'друга'}`
   return next

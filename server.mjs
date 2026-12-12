@@ -2,10 +2,12 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { performance } from 'node:perf_hooks'
+import { shoot } from './billiards.mjs'
 import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, recordRoomEvent } from './analytics.mjs'
 import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, playSeaBattleAction, playCarcassonneAction, roundSnapshot } from './arcade.mjs'
 
 const assets = new Map([
+  ['/carcassonne-engine.js', ['text/javascript', 'carcassonne-engine.mjs']],
   ['/app.js', ['text/javascript', 'public/app.js']],
   ['/arcade.js', ['text/javascript', 'public/arcade.js']],
   ['/chess-engine.js', ['text/javascript', 'chess-engine.mjs']],
@@ -119,6 +121,7 @@ function updateBoard(room, now) {
 }
 
 function scheduleRound(room, round) {
+  if (!Number.isFinite(round.waveEndsAt)) return
   if (round.finished || ['chess', 'checkers', 'tic-tac-toe', 'backgammon', 'uno', 'sea-battle', 'carcassonne'].includes(round.kind)) return
   setTimeout(() => {
     if (room.round !== round) return
@@ -158,6 +161,16 @@ function connect(room, member, res) {
 }
 
 function apply(room, member, data) {
+  if (data.type === 'billiards') {
+    const accepted = !!room.round && room.launch.id === data.launchId &&
+      shoot(room.round, member.role, data.angle, data.power)
+    if (accepted) {
+      recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { result: 'Партия в бильярд завершена' })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
   if (data.type === 'feedback') {
     if (!room.launch || data.launchId !== room.launch.id) {
       throw new RequestError(409, 'Оценка относится к завершённому старту.')

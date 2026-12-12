@@ -77,6 +77,7 @@ function targetLabel(target) {
 }
 
 function animate() {
+  if (Array.isArray(current?.balls)) return
   if (!current || current.finished) return
   const now = syncedNow + performance.now() - syncedAt
   const left = current.waveEndsAt - now
@@ -264,11 +265,65 @@ function paintCarcassonne(){
   const game=current.carcassonne,isTurn=game.turn===player,legal=carcassonneLegalPlacements(game)
   board.className='arcade-board carcassonne-board'
   const toolbar=document.createElement('div');toolbar.className='carcassonne-toolbar'
-  const preview=document.createElement('div');preview.className='carcassonne-preview';preview.append(carcassonneTile(game.currentTile,game.rotation),document.createTextNode(game.currentTile?.name||'Колода закончилась'))
+  const preview=document.createElement('div');preview.className='carcassonne-preview';if(game.currentTile)preview.append(carcassonneTile(game.currentTile,game.rotation));preview.append(document.createTextNode(game.currentTile?.name||'Колода закончилась'))
   const rotate=document.createElement('button');rotate.className='secondary';rotate.textContent='Повернуть ↻';rotate.disabled=!active||!isTurn||game.finished;rotate.onclick=()=>send.carcassonne({kind:'rotate'});toolbar.append(preview,rotate,document.createTextNode(`Ведущий ${game.scores.host} · Друг ${game.scores.guest} · В колоде ${game.deckCount}`))
   const map=document.createElement('div');map.className='carcassonne-map';const placed=new Map(game.board.map(item=>[`${item.x},${item.y}`,item]))
   for(let y=0;y<9;y++)for(let x=0;x<9;x++){const cell=document.createElement('button'),item=placed.get(`${x},${y}`),allowed=legal.some(place=>place.x===x&&place.y===y);cell.className=`carcassonne-cell${allowed?' legal-tile':''}`;cell.disabled=!active||!isTurn||!allowed;if(item)cell.append(carcassonneTile(item.tile,item.rotation));cell.onclick=()=>send.carcassonne({kind:'place',x,y});map.append(cell)}
   board.append(toolbar,map);byId('arcade-wave').textContent=isTurn?'Ваш ход':'Ход соперника';byId('arcade-clock').textContent=game.status;byId('arcade-result').hidden=!game.finished;byId('arcade-result').textContent=game.finished?game.status:''
+}
+
+function paintBilliards() {
+  board.className = 'arcade-board'
+  const table = document.createElement('canvas')
+  table.width = 800
+  table.height = 400
+  table.style.width = '100%'
+  const ctx = table.getContext('2d')
+  const cue = current.balls[0]
+  const enabled = active && !current.finished && current.turn === player
+  const aim = document.createElement('input')
+  aim.type = 'range'; aim.min = '-180'; aim.max = '180'; aim.value = '0'
+  aim.setAttribute('aria-label', 'Угол удара')
+  const power = document.createElement('input')
+  power.type = 'range'; power.min = '10'; power.max = '100'; power.value = '65'
+  power.setAttribute('aria-label', 'Сила удара')
+  const angle = () => Number(aim.value) * Math.PI / 180
+  function draw() {
+    ctx.fillStyle = '#205c45'
+    ctx.fillRect(0, 0, 800, 400)
+    for (const x of [0, 400, 800]) for (const y of [0, 400]) {
+      ctx.beginPath(); ctx.arc(x, y, 18, 0, Math.PI * 2)
+      ctx.fillStyle = '#131916'; ctx.fill()
+    }
+    if (enabled) {
+      ctx.beginPath(); ctx.moveTo(cue.x * 800, cue.y * 800)
+      ctx.lineTo(cue.x * 800 + Math.cos(angle()) * 90, cue.y * 800 + Math.sin(angle()) * 90)
+      ctx.strokeStyle = '#fff'; ctx.stroke()
+    }
+    current.balls.forEach((ball, index) => {
+      if (!ball) return
+      ctx.beginPath(); ctx.arc(ball.x * 800, ball.y * 800, 9.6, 0, Math.PI * 2)
+      ctx.fillStyle = index ? ['#efbb53', '#bd493d', '#6294da'][index % 3] : '#fff'
+      ctx.fill()
+    })
+  }
+  aim.oninput = draw
+  table.onclick = event => {
+    if (!enabled) return
+    const rect = table.getBoundingClientRect()
+    aim.value = String(Math.atan2((event.clientY - rect.top) / rect.height * .5 - cue.y, (event.clientX - rect.left) / rect.width - cue.x) * 180 / Math.PI)
+    draw()
+  }
+  const hit = document.createElement('button')
+  hit.textContent = 'Ударить'
+  hit.disabled = power.disabled = aim.disabled = !enabled
+  hit.onclick = () => { hit.disabled = true; send.billiards(angle(), Number(power.value) / 100) }
+  board.replaceChildren(table, 'Угол', aim, 'Сила удара', power, hit)
+  draw()
+  const { host, guest } = current.scores
+  byId('arcade-wave').textContent = current.finished ? 'Партия завершена' : enabled ? 'Ваш ход' : 'Ход соперника'
+  byId('arcade-clock').textContent = `Ведущий ${host} · Друг ${guest}`
+  byId('arcade-result').textContent = host > guest ? 'Победил ведущий' : 'Победил друг'
 }
 
 export function showArcade(snapshot, role, connected, action) {
@@ -290,9 +345,14 @@ export function showArcade(snapshot, role, connected, action) {
   const uno = current.kind === 'uno'
   const seaBattle = current.kind === 'sea-battle'
   const carcassonne = current.kind === 'carcassonne'
-  const boardGame = chess || checkers || ticTacToe || backgammon || uno || seaBattle || carcassonne
+  const billiards = Array.isArray(current.balls)
+  const boardGame = chess || checkers || ticTacToe || backgammon || uno || seaBattle || carcassonne || billiards
   byId('arcade-timer-bar').parentElement.hidden = boardGame
   byId('arcade-host').parentElement.parentElement.hidden = boardGame
+  if (billiards) {
+    paintBilliards()
+    return
+  }
   if (chess) {
     if (launch !== snapshot.launch?.id) chessSelected = null
     paintChess()

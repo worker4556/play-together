@@ -236,7 +236,9 @@ function render() {
   byId('next').textContent = state.chooser === 'host' ? 'Передать выбор другу' : 'Вернуть выбор ведущему'
   byId('next').disabled = !connected || pending
   byId('launch').hidden = !state.launch
-  showArcade(state, me.role, connected, { arcade: arcadeInput, chess: chessInput, checkers: checkersInput, ticTacToe: ticTacToeInput, backgammonRoll, backgammonMove, uno: unoInput, seaBattle: seaBattleInput, carcassonne: carcassonneInput })
+  showArcade(state, me.role, connected, { arcade: arcadeInput, chess: chessInput, checkers: checkersInput, ticTacToe: ticTacToeInput, backgammonRoll, backgammonMove, uno: unoInput, seaBattle: seaBattleInput, carcassonne: carcassonneInput,
+    billiards: (angle, power) => post(path('command'), { id: commandId(), type: 'billiards', launchId: state.launch.id, angle, power }).catch(() => {}),
+  })
   if (state.launch) {
     const game = games.find(game => game.id === state.launch.gameId)
     byId('launch-label').textContent = 'Старт ' + state.launch.id.slice(0, 8).toUpperCase()
@@ -296,7 +298,7 @@ function eventLabel({ name, role, detail }) {
     case 'symbolChoice': return 'Ведущий выбрал символ · ' + ({ 'host-x':'X', 'host-o':'O', random:'случайно' }[detail.value])
     case 'ready': return label + (detail.value ? ' готов' : ' снял готовность')
     case 'start': return 'Совместный старт · ' + detail.launchId.slice(0, 8).toUpperCase()
-    case 'finish': return 'Раунд завершён · командный счёт ' + detail.score
+    case 'finish': return detail.result || 'Раунд завершён · командный счёт ' + detail.score
     case 'duplicate': return 'Повтор команды обработан без нового действия · ' + detail.type
     case 'next': return 'Выбор передан · ' + (detail.chooser === 'guest' ? 'другу' : 'ведущему')
     default: return name

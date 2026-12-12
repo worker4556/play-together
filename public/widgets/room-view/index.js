@@ -12,6 +12,11 @@ function el(tag, className, text) {
 
 function nextStep(state, connected, host, chooser, bothReady, rejoined, me) {
   if (!connected) return 'Дождитесь восстановления связи.'
+  if (state.launch && !state.round.finished && state.members.some(member => !member.connected)) {
+    return state.round.sport || state.round.pausedAt != null
+      ? 'Раунд на паузе. Продолжим, когда оба будут на связи.'
+      : 'Друг потерял связь. Ждём возвращения в эту партию.'
+  }
   if (state.picking) return state.card ? 'Оцените игру на карточке.' : 'Ждём друга.'
   if (state.series && state.round?.finished) return state.series.results.length === 5 ? 'Серия завершена.' : 'Ведущий открывает следующий этап.'
   if (state.launch) {
@@ -53,7 +58,7 @@ function memberRow(member, role, me, { canInvite = false } = {}) {
   if (empty) {
     metaText = 'Пригласить друга'
   } else if (isHost && member.id === me.id) {
-    metaText = 'Ведущий'
+    metaText = 'Ведущий · ' + statusText(member)
   } else {
     metaText = statusText(member)
     metaClass += ' member-status ' + statusClass(member)
@@ -218,7 +223,7 @@ export function renderRoom(ctx) {
 
   syncCatalog(visibleGames, {
     selectedId: state.gameId,
-    locked: !canChoose,
+    locked: !canChoose || pending,
     onSelect,
   })
 

@@ -143,7 +143,7 @@ function publicState(room, viewer) {
   }
 }
 
-function broadcast(room) {
+function broadcast(room, sportTick = false) {
   room.version += 1
   if (room.watchers.size) {
     const frame = 'data: ' + JSON.stringify(spectatorState(room)) + '\n\n'
@@ -151,8 +151,18 @@ function broadcast(room) {
       if (!watcher.writableNeedDrain) watcher.write(frame)
     }
   }
+  const frame = sportTick && 'event: frame\ndata: ' + JSON.stringify({
+    version: room.version, launchId: room.launch.id, round: roundSnapshot(room.round),
+  }) + '\n\n'
   for (const player of room.members.values()) {
-    player.stream?.res.write('data: ' + JSON.stringify(publicState(room, player)) + '\n\n')
+    const stream = player.stream
+    if (!stream) continue
+    if (frame && stream.frames) {
+      // A newer position supersedes a queued tick. Always deliver lobby and finish events.
+      if (!stream.res.writableNeedDrain) stream.res.write(frame)
+    } else {
+      stream.res.write('data: ' + JSON.stringify(publicState(room, player)) + '\n\n')
+    }
   }
 }
 
@@ -174,7 +184,7 @@ function updateBoard(room, now) {
   if (room.round.finished) {
     return event(room, 'finish', null, { score: room.round.scores.host + room.round.scores.guest })
   }
-  broadcast(room)
+  broadcast(room, !!room.round.sport)
 }
 
 function scheduleRound(room, round) {
@@ -203,12 +213,12 @@ function disconnect(room, member, stream) {
   stream.res.end()
 }
 
-function connect(room, member, res) {
+function connect(room, member, res, frames) {
   const previous = member.stream
-  const stream = { res, lastPulse: performance.now() }
+  const stream = { res, frames, lastPulse: performance.now() }
   member.voice = null
   member.stream = stream
-  previous?.res.end()
+  previous?.res.end('event: replaced\ndata: {}\n\n')
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'X-Accel-Buffering': 'no',
@@ -664,12 +674,17 @@ const server = createServer(async (req, res) => {
       }
       if (action === 'join' && method === 'POST') {
         const identity = await readJson(req, true)
+        if (room.guestEntry && identity.requestId === room.guestEntry.requestId) {
+          return json(res, 200, room.guestEntry.session)
+        }
         if (room.members.size === 2) throw new RequestError(409, 'В этой комнате уже два игрока.')
-        return json(res, 201, addMember(room, 'guest', identity))
+        const session = addMember(room, 'guest', identity)
+        if (validId(identity.requestId)) room.guestEntry = { requestId: identity.requestId, session }
+        return json(res, 201, session)
       }
       const member = room.members.get(url.searchParams.get('token'))
       if (!member) throw new RequestError(403, 'Гостевой доступ к комнате недействителен.')
-      if (action === 'events' && method === 'GET') return connect(room, member, res)
+      if (action === 'events' && method === 'GET') return connect(room, member, res, url.searchParams.get('frames') === '1')
       if (action === 'pulse' && method === 'POST') {
         if (member.stream) member.stream.lastPulse = performance.now()
         res.writeHead(204)

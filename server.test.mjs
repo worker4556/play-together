@@ -71,9 +71,9 @@ test('два игрока проходят три игры, восстанавл
     return response.json()
   }
 
-  async function subscribe(client) {
+  async function subscribe(client, frames = false) {
     const abort = new AbortController()
-    const response = await fetch(origin + endpoint(client, 'events'), {
+    const response = await fetch(origin + endpoint(client, 'events') + (frames ? '&frames=1' : ''), {
       signal: AbortSignal.any([abort.signal, signal]),
     })
     assert.equal(response.status, 200)
@@ -96,6 +96,11 @@ test('два игрока проходят три игры, восстанавл
       async until(predicate) {
         while (true) {
           for (const message of queue.splice(0)) {
+            if (frames && message.startsWith('event: frame\n')) {
+              const frame = JSON.parse(message.split('data: ')[1])
+              assert.equal(frame.chat, undefined)
+              if (predicate(frame)) return frame
+            }
             if (message.startsWith('data: ')) {
               const state = JSON.parse(message.slice(6))
               if (predicate(state)) return state
@@ -134,7 +139,11 @@ test('два игрока проходят три игры, восстанавл
   const startRoom = await post('/api/rooms')
   assert.equal(startRoom.status, 201)
   const host = startRoom.data
-  const join = await post('/api/rooms/' + host.roomId + '/join')
+  const joinKey = { requestId: randomUUID() }
+  const join = await post('/api/rooms/' + host.roomId + '/join', joinKey)
+  const retry = await post('/api/rooms/' + host.roomId + '/join', joinKey)
+  assert.equal(retry.status, 200)
+  assert.deepEqual(retry.data, join.data)
   assert.equal(join.status, 201)
   const guest = join.data
   assert.equal((await post('/api/rooms/' + host.roomId + '/join')).status, 409)
@@ -338,7 +347,7 @@ test('два игрока проходят три игры, восстанавл
     const sportHost = (await post('/api/rooms')).data
     const sportGuest = (await post('/api/rooms/' + sportHost.roomId + '/join')).data
     const sportHostEvents = await subscribe(sportHost)
-    const sportGuestEvents = await subscribe(sportGuest)
+    const sportGuestEvents = await subscribe(sportGuest, true)
     await sportHostEvents.until(bothConnected)
     assert.equal((await send(sportHost, 'select', { gameId })).status, 200)
     const { selection } = await sportGuestEvents.until(s => s.gameId === gameId)

@@ -16,6 +16,7 @@ import {
   setConnection,
   setNotice,
 } from '/shared/api/index.js'
+import { renderSportFrame } from '/widgets/arcade/index.js'
 import { renderRoom } from '/widgets/room-view/index.js'
 import { iconSearch } from '/shared/ui/icons.js'
 
@@ -109,7 +110,28 @@ function redraw() {
 }
 
 function connect() {
-  const connection = new EventSource(roomPath(session, 'events'))
+  const connection = new EventSource(roomPath(session, 'events') + '&frames=1')
+  connection.addEventListener('frame', event => {
+    if (connection !== stream || !connected || !state?.round?.sport) return
+    const frame = JSON.parse(event.data)
+    if (state.launch.id !== frame.launchId || frame.version <= state.version) return
+    state.version = frame.version
+    state.round = frame.round
+    renderSportFrame(frame.round)
+  })
+  connection.addEventListener('replaced', () => {
+    if (connection !== stream) return
+    connection.close()
+    clearInterval(pulse)
+    music.disconnect()
+    voice.disconnect()
+    connected = false
+    paused = true
+    byId('reconnect').hidden = false
+    setConnection('Открыто в другой вкладке')
+    setNotice('Вы вошли в другой вкладке. Для игры здесь нажмите «Подключиться снова».')
+    if (state) redraw()
+  })
   stream = connection
   voice.attach(connection)
   byId('reconnect').hidden = true
@@ -117,7 +139,7 @@ function connect() {
   connection.onmessage = event => {
     const snapshot = JSON.parse(event.data)
     if (connection !== stream || (state && snapshot.version < state.version)) return
-    rejoined ||= !connected && !!state
+    if (!connected && state) rejoined = true
     connected = true
     state = snapshot
     music.sync(state)
@@ -134,6 +156,7 @@ function connect() {
   }
   connection.onerror = () => {
     if (connection !== stream) return
+    if (connected) recoveringAt = performance.now()
     music.disconnect()
     voice.disconnect()
     connected = false
@@ -169,33 +192,14 @@ async function sendCommand(body, replay = false) {
   if (!connected || pending) return false
   pending = true
   const data = replay ? body : { ...body, id: commandId() }
-  if (!replay && data.type === 'select' && state) {
-    state = { ...state, gameId: data.gameId }
-    const catalog = byId('catalog')
-    if (catalog) {
-      for (const button of catalog.children) {
-        if (button.tagName !== 'BUTTON') continue
-        const selected = button.dataset.game === data.gameId
-        if (button.classList.contains('is-selected') === selected) continue
-        button.classList.toggle('is-selected', selected)
-        button.setAttribute('aria-pressed', String(selected))
-      }
-    }
-    byId('room-title').textContent =
-      (games.find(g => g.id === data.gameId)?.title) || 'Ожидание выбора'
-    byId('ready').disabled = !connected || !data.gameId
-  } else {
-    redraw()
-  }
+  redraw()
   if (!replay && data.type === 'start') {
     lastStart = data
     saveLastStart(session.roomId, data)
   }
   setNotice()
-  let ok = false
   try {
     await post(roomPath(session, 'command'), data)
-    ok = true
     return true
   } catch (error) {
     setNotice(error.name === 'TimeoutError'
@@ -204,18 +208,7 @@ async function sendCommand(body, replay = false) {
     return false
   } finally {
     pending = false
-    if (data.type === 'select' && ok) {
-      byId('ready').disabled = !connected || !state?.gameId
-      byId('start').disabled = !connected || !(
-        state?.members?.length === 2 && state.members.every(m => m.connected && m.ready)
-      )
-      byId('side-choice').disabled = !connected
-      byId('symbol-choice').disabled = !connected
-      byId('next').disabled = !connected
-      byId('replay').disabled = !connected || !lastStart
-    } else {
-      redraw()
-    }
+    redraw()
   }
 }
 
@@ -227,7 +220,14 @@ async function enterRoom() {
     const name = byId('leaderboard-name').value.trim()
     localStorage.setItem(profileKey, profile)
     localStorage.setItem(nameKey, name)
-    session = await post(inviteRoom ? '/api/rooms/' + inviteRoom + '/join' : '/api/rooms', { profile, name })
+    const identity = { profile, name }
+    if (inviteRoom) {
+      // Reuse the same guest credential when the first response was lost.
+      const key = 'play-together:join:' + inviteRoom
+      identity.requestId = localStorage.getItem(key) || commandId()
+      localStorage.setItem(key, identity.requestId)
+    }
+    session = await post(inviteRoom ? '/api/rooms/' + inviteRoom + '/join' : '/api/rooms', identity)
     saveSession(session)
     history.replaceState(null, '', roomUrl(session))
     showRoom()

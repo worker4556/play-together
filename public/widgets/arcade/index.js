@@ -382,11 +382,20 @@ const boardPainters = {
 }
 
 let sportCanvas
+let scheduledPaint
+export function renderSportFrame(round) {
+  current = round
+  if (scheduledPaint) return
+  scheduledPaint = requestAnimationFrame(() => {
+    scheduledPaint = null
+    if (current?.sport && !current.finished) paintTableSport()
+  })
+}
 
-function paintTableSport() {
+function paintTableSport(reset = false) {
   const air = current.kind === 'air-hockey'
   board.className = 'arcade-board'
-  if (board.firstChild !== sportCanvas || !sportCanvas) {
+  if (reset || board.firstChild !== sportCanvas || !sportCanvas) {
     sportCanvas = document.createElement('canvas')
     sportCanvas.width = 800
     sportCanvas.height = 400
@@ -396,13 +405,21 @@ function paintTableSport() {
     sportCanvas.setAttribute('aria-label', 'Игровой стол. Управление указателем или стрелками.')
     let lastInput = 0
     let target
+    let trailing
+    const canvas = sportCanvas
+    function flush() {
+      trailing = null
+      if (canvas !== sportCanvas || !active || !current?.sport || current.finished) return
+      lastInput = performance.now()
+      send.tableSport(target.x, target.y)
+    }
     function move(x, y) {
       if (!active || !current?.sport || current.finished) return
-      const now = performance.now()
-      if (now - lastInput < 45) return
-      lastInput = now
       target = { x, y }
-      send.tableSport(x, y)
+      if (trailing) return
+      const delay = 33 - (performance.now() - lastInput)
+      if (delay > 0) trailing = setTimeout(flush, delay)
+      else flush()
     }
     sportCanvas.onpointermove = sportCanvas.onpointerdown = event => {
       const rect = sportCanvas.getBoundingClientRect()
@@ -462,7 +479,7 @@ export function showArcade(snapshot, role, connected, action) {
   byId('arcade-timer-bar').parentElement.hidden = boardGame
   byId('arcade-host').parentElement.parentElement.hidden = boardGame
   if (current.sport) {
-    paintTableSport()
+    paintTableSport(changed)
     return
   }
   if (current.cards) {

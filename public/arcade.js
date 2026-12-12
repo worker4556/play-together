@@ -1,5 +1,6 @@
 import { chessLegalMoves } from '/chess-engine.js'
 import { checkersLegalMoves } from '/checkers-engine.js'
+import { backgammonLegalMoves } from '/backgammon-engine.js'
 
 const byId = id => document.getElementById(id)
 const board = byId('arcade-board')
@@ -14,6 +15,7 @@ let syncedNow
 let lastInput = 0
 let chessSelected = null
 let checkersSelected = null
+let backgammonSelected = null
 const chessGlyph = { K:'♔',Q:'♕',R:'♖',B:'♗',N:'♘',P:'♙',k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟' }
 
 function buttonFor(slot) {
@@ -191,6 +193,35 @@ function paintTicTacToe() {
   byId('arcade-result').textContent = game.finished ? game.status : ''
 }
 
+function paintBackgammon() {
+  const game=current.backgammon,ownSide=current.colors?.white===player?'w':'b'
+  if(game.bar[ownSide])backgammonSelected='bar'
+  const legal=backgammonSelected===null?[]:backgammonLegalMoves(game).filter(move=>move.from===backgammonSelected)
+  const pointOrder=ownSide==='w'?[...Array(12).keys()].map(i=>12+i).concat([...Array(12).keys()].map(i=>11-i)):[...Array(12).keys()].map(i=>11-i).concat([...Array(12).keys()].map(i=>12+i))
+  board.className='arcade-board backgammon-board'
+  const toolbar=document.createElement('div');toolbar.className='backgammon-toolbar'
+  const roll=document.createElement('button');roll.className='secondary';roll.textContent=game.dice.length?`Кубики: ${game.dice.join(' · ')}`:'Бросить кубики';roll.disabled=!active||game.finished||game.turn!==ownSide||!!game.dice.length;roll.onclick=()=>send.backgammonRoll()
+  toolbar.append(roll,document.createTextNode(`Бар: ${game.bar.w} / ${game.bar.b} · Снято: ${game.off.w} / ${game.off.b}`))
+  const points=document.createElement('div');points.className='backgammon-points'
+  for(const [position,index] of pointOrder.entries()){
+    const count=game.points[index],side=count>0?'w':count<0?'b':null,button=document.createElement('button')
+    button.className=`backgammon-point ${position<12?'top-point':'bottom-point'}${backgammonSelected===index?' selected-point':''}${legal.some(move=>move.to===index)?' legal-point':''}`
+    button.innerHTML=count?`<span class="backgammon-stack ${side==='w'?'white-stack':'black-stack'}">${Math.abs(count)}</span>`:''
+    button.setAttribute('aria-label',`Пункт ${index+1}, ${Math.abs(count)} шашек`)
+    button.onclick=()=>{
+      const move=legal.find(item=>item.to===index)
+      if(move){send.backgammonMove(backgammonSelected,index,move.die);backgammonSelected=null}
+      else if(side===ownSide&&game.turn===ownSide&&game.dice.length&&!game.bar[ownSide])backgammonSelected=index
+      else backgammonSelected=null
+      paintBackgammon()
+    };points.append(button)
+  }
+  const off=document.createElement('button');off.className='backgammon-off';off.textContent='Снять шашку';off.disabled=!legal.some(move=>move.to==='off');off.onclick=()=>{const move=legal.find(item=>item.to==='off');if(move)send.backgammonMove(backgammonSelected,'off',move.die)}
+  board.append(toolbar,points,off)
+  byId('arcade-wave').textContent=ownSide==='w'?'Вы играете белыми':'Вы играете чёрными';byId('arcade-clock').textContent=game.status
+  byId('arcade-result').hidden=!game.finished;byId('arcade-result').textContent=game.finished?game.status:''
+}
+
 export function showArcade(snapshot, role, connected, action) {
   const changed = launch !== snapshot.launch?.id || current?.wave !== snapshot.round?.wave
   const finished = snapshot.round?.finished
@@ -206,7 +237,8 @@ export function showArcade(snapshot, role, connected, action) {
   const chess = current.kind === 'chess'
   const checkers = current.kind === 'checkers'
   const ticTacToe = current.kind === 'tic-tac-toe'
-  const boardGame = chess || checkers || ticTacToe
+  const backgammon = current.kind === 'backgammon'
+  const boardGame = chess || checkers || ticTacToe || backgammon
   byId('arcade-timer-bar').parentElement.hidden = boardGame
   byId('arcade-host').parentElement.parentElement.hidden = boardGame
   if (chess) {
@@ -220,6 +252,10 @@ export function showArcade(snapshot, role, connected, action) {
   }
   if (ticTacToe) {
     paintTicTacToe()
+    return
+  }
+  if (backgammon) {
+    paintBackgammon()
     return
   }
   if (previousState !== snapshot) {

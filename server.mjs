@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { performance } from 'node:perf_hooks'
 import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, recordRoomEvent } from './analytics.mjs'
-import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, roundSnapshot } from './arcade.mjs'
+import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, roundSnapshot } from './arcade.mjs'
 
 const assets = new Map([
   ['/app.js', ['text/javascript', 'public/app.js']],
@@ -11,6 +11,7 @@ const assets = new Map([
   ['/chess-engine.js', ['text/javascript', 'chess-engine.mjs']],
   ['/checkers-engine.js', ['text/javascript', 'checkers-engine.mjs']],
   ['/tic-tac-toe-engine.js', ['text/javascript', 'tic-tac-toe-engine.mjs']],
+  ['/backgammon-engine.js', ['text/javascript', 'backgammon-engine.mjs']],
   ['/style.css', ['text/css', 'public/style.css']],
   ['/analytics', ['text/html', 'public/analytics.html']],
   ['/analytics.js', ['text/javascript', 'public/analytics.js']],
@@ -117,7 +118,7 @@ function updateBoard(room, now) {
 }
 
 function scheduleRound(room, round) {
-  if (round.finished || ['chess', 'checkers', 'tic-tac-toe'].includes(round.kind)) return
+  if (round.finished || ['chess', 'checkers', 'tic-tac-toe', 'backgammon'].includes(round.kind)) return
   setTimeout(() => {
     if (room.round !== round) return
     updateBoard(room, Date.now())
@@ -212,9 +213,25 @@ function apply(room, member, data) {
     }
     return { accepted }
   }
+  if (data.type === 'backgammonRoll') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = rollBackgammonAction(room.round, member.role)
+    if (accepted) broadcast(room)
+    return { accepted }
+  }
+  if (data.type === 'backgammonMove') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = playBackgammonAction(room.round, member.role, data.from, data.to, data.die)
+    if (accepted) {
+      recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.backgammon.status })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
   if (data.type === 'sideChoice') {
     if (member.role !== 'host') throw new RequestError(403, 'Цвет выбирает ведущий.')
-    if (!['chess', 'checkers'].includes(room.gameId) || room.launch) throw new RequestError(409, 'Сначала выберите настольную игру.')
+    if (!['chess', 'checkers', 'backgammon'].includes(room.gameId) || room.launch) throw new RequestError(409, 'Сначала выберите настольную игру.')
     if (!['host-white', 'host-black', 'random'].includes(data.value)) throw new RequestError(400, 'Неизвестный вариант цвета.')
     if (room.sideChoice === data.value) return
     room.sideChoice = data.value
@@ -249,7 +266,7 @@ function apply(room, member, data) {
     if (!game) throw new RequestError(400, 'Выберите игру из каталога.')
     if (room.gameId === game.id) return
     room.gameId = game.id
-    if (!['chess', 'checkers'].includes(game.id)) room.sideChoice = 'random'
+    if (!['chess', 'checkers', 'backgammon'].includes(game.id)) room.sideChoice = 'random'
     if (game.id !== 'tic-tac-toe') room.symbolChoice = 'random'
     room.selection += 1
     for (const player of room.members.values()) player.ready = false
@@ -273,7 +290,7 @@ function apply(room, member, data) {
     const id = randomUUID()
     room.launch = { id, gameId: room.gameId, at: new Date().toISOString() }
     room.round = createRound(room.gameId, Date.now())
-    if (room.gameId === 'chess' || room.gameId === 'checkers') {
+    if (['chess', 'checkers', 'backgammon'].includes(room.gameId)) {
       const white = room.sideChoice === 'random'
         ? (Math.random() < 0.5 ? 'host' : 'guest')
         : (room.sideChoice === 'host-white' ? 'host' : 'guest')

@@ -124,6 +124,16 @@ function ticTacToeInput(cell) {
   }).catch(() => {})
 }
 
+function backgammonRoll() {
+  if (!connected || !state.round || state.round.finished) return
+  post(path('command'), { id: commandId(), type: 'backgammonRoll', launchId: state.launch.id }).catch(() => {})
+}
+
+function backgammonMove(from, to, die) {
+  if (!connected || !state.round || state.round.finished) return
+  post(path('command'), { id: commandId(), type: 'backgammonMove', launchId: state.launch.id, from, to, die }).catch(() => {})
+}
+
 async function command(body, replay = false) {
   if (!connected || pending) return
   pending = true
@@ -187,7 +197,7 @@ function render() {
     return button
   })
   byId('catalog').replaceChildren(...catalogButtons)
-  byId('side-choice-wrap').hidden = !['chess', 'checkers'].includes(state.gameId) || !!state.launch
+  byId('side-choice-wrap').hidden = !['chess', 'checkers', 'backgammon'].includes(state.gameId) || !!state.launch
   byId('side-choice').value = state.sideChoice || 'random'
   byId('side-choice').disabled = !host || !connected || pending
   byId('symbol-choice-wrap').hidden = state.gameId !== 'tic-tac-toe' || !!state.launch
@@ -211,7 +221,7 @@ function render() {
   byId('next').textContent = state.chooser === 'host' ? 'Передать выбор другу' : 'Вернуть выбор ведущему'
   byId('next').disabled = !connected || pending
   byId('launch').hidden = !state.launch
-  showArcade(state, me.role, connected, { arcade: arcadeInput, chess: chessInput, checkers: checkersInput, ticTacToe: ticTacToeInput })
+  showArcade(state, me.role, connected, { arcade: arcadeInput, chess: chessInput, checkers: checkersInput, ticTacToe: ticTacToeInput, backgammonRoll, backgammonMove })
   if (state.launch) {
     const game = games.find(game => game.id === state.launch.gameId)
     byId('launch-label').textContent = 'Старт ' + state.launch.id.slice(0, 8).toUpperCase()

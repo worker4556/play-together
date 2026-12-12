@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { performance } from 'node:perf_hooks'
-import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction } from './arcade.mjs'
+import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction } from './arcade.mjs'
 
 async function startServer(t, pilotKey = '') {
   const server = spawn(process.execPath, ['server.mjs', '--demo'], {
@@ -261,6 +261,7 @@ test('два игрока проходят три игры, восстанавл
     ['chess', 0, 0, 0, 0, 0],
     ['checkers', 0, 0, 0, 0, 0],
     ['tic-tac-toe', 0, 0, 0, 0, 0],
+    ['backgammon', 0, 0, 0, 0, 0],
   ])
 })
 
@@ -303,6 +304,22 @@ test('крестики-нолики соблюдают очередь и опр�
   assert.equal(round.finished, true)
   assert.equal(round.ticTacToe.winner, 'X')
   assert.deepEqual(round.ticTacToe.winLine, [0, 1, 2])
+})
+
+test('нарды проверяют бросок, удар и возвращение с бара', () => {
+  const round=createRound('backgammon',Date.now())
+  round.backgammon.points.fill(0)
+  round.backgammon.points[10]=1
+  round.backgammon.points[9]=-1
+  assert.equal(rollBackgammonAction(round,'guest',[1,2]),false)
+  assert.equal(rollBackgammonAction(round,'host',[1,2]),true)
+  assert.equal(playBackgammonAction(round,'host',10,9,1),true)
+  assert.equal(round.backgammon.bar.b,1)
+  assert.equal(playBackgammonAction(round,'host',9,7,2),true)
+  assert.equal(round.backgammon.turn,'b')
+  assert.equal(rollBackgammonAction(round,'guest',[1,3]),true)
+  assert.equal(playBackgammonAction(round,'guest','bar',0,1),true)
+  assert.equal(round.backgammon.bar.b,0)
 })
 
 test('полёт оценивает выбранный коридор для каждого игрока на границе волны', () => {

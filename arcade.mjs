@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto'
 import { createChessGame, playChessMove } from './chess-engine.mjs'
 import { createCheckersGame, playCheckersMove } from './checkers-engine.mjs'
 import { createTicTacToeGame, playTicTacToeMove } from './tic-tac-toe-engine.mjs'
+import { createBackgammonGame, rollBackgammonDice, playBackgammonMove } from './backgammon-engine.mjs'
 
 export const roles = ['host', 'guest']
 const rounds = {
@@ -25,6 +26,7 @@ export function createRound(kind, now, random = randomInt) {
   if (kind === 'chess') return { kind, chess: createChessGame(), colors: { white: 'host', black: 'guest' }, finished: false, scores: { host: 0, guest: 0 } }
   if (kind === 'checkers') return { kind, checkers: createCheckersGame(), colors: { white: 'host', black: 'guest' }, finished: false, scores: { host: 0, guest: 0 } }
   if (kind === 'tic-tac-toe') return { kind, ticTacToe: createTicTacToeGame(), symbols: { X: 'host', O: 'guest' }, finished: false, scores: { host: 0, guest: 0 } }
+  if (kind === 'backgammon') return { kind, backgammon: createBackgammonGame(), colors: { white: 'host', black: 'guest' }, finished: false, scores: { host: 0, guest: 0 } }
   const config = rounds[kind]
   const startsAt = now + 2400
   return {
@@ -36,7 +38,7 @@ export function createRound(kind, now, random = randomInt) {
 }
 
 export function advanceRound(round, now, connected = roles, random = randomInt) {
-  if (['chess', 'checkers', 'tic-tac-toe'].includes(round.kind)) return false
+  if (['chess', 'checkers', 'tic-tac-toe', 'backgammon'].includes(round.kind)) return false
   if (round.finished || now < round.waveEndsAt) return false
   while (now >= round.waveEndsAt) {
     if (round.kind === 'flight') {
@@ -82,6 +84,20 @@ export function playTicTacToeAction(round, role, cell) {
   round.ticTacToe = next
   round.finished = next.finished
   return true
+}
+
+export function rollBackgammonAction(round, role, values) {
+  if(round.kind!=='backgammon'||round.finished)return false
+  const next=rollBackgammonDice(round.backgammon,round.colors?.white===role?'w':'b',values)
+  if(!next)return false
+  round.backgammon=next;return true
+}
+
+export function playBackgammonAction(round, role, from, to, die) {
+  if(round.kind!=='backgammon'||round.finished)return false
+  const next=playBackgammonMove(round.backgammon,round.colors?.white===role?'w':'b',from,to,die)
+  if(!next)return false
+  round.backgammon=next;round.finished=next.finished;return true
 }
 
 export function playAction(round, role, wave, slot, now) {

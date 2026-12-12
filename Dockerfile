@@ -5,7 +5,7 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=4178
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
-COPY server.mjs arcade.mjs analytics.mjs chess-engine.mjs checkers-engine.mjs tic-tac-toe-engine.mjs catalog.json ./
+COPY server.mjs arcade.mjs analytics.mjs chess-engine.mjs checkers-engine.mjs tic-tac-toe-engine.mjs backgammon-engine.mjs catalog.json ./
 COPY public/ ./public/
 COPY chess/ ./chess/
 COPY checkers/ ./checkers/

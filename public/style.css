@@ -137,6 +137,7 @@ input { width: 100%; padding: 8px 10px; border: 1px solid var(--stroke); border-
 .game-symbol.chess { background: #e7e2d5; color: #2f352b; }
 .game-symbol.checkers { background: #ead9c5; color: #713e27; }
 .game-symbol.tic-tac-toe { background: #e2e8f4; color: #344f82; font-size: 1rem; letter-spacing: -.08em; }
+.game-symbol.backgammon { background: #e7dcc8; color: #70452d; }
 .chess-side { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 12px; border: 1px solid var(--stroke); border-radius: 10px; font-weight: 650; }
 .chess-side select { min-width: 130px; padding: 8px 10px; border: 1px solid var(--stroke); border-radius: 7px; background: var(--white); font: inherit; }
 .chess-board { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); aspect-ratio: 1; padding: 0; overflow: hidden; border-radius: 7px; }
@@ -155,6 +156,7 @@ input { width: 100%; padding: 8px 10px; border: 1px solid var(--stroke); border-
 .tic-tac-toe-cell.symbol-x { color: #536f36; }
 .tic-tac-toe-cell.symbol-o { color: #7259a3; }
 .tic-tac-toe-cell.winning-cell { background: #dbfa72; box-shadow: inset 0 0 0 4px #a5c43f; }
+.backgammon-board{display:block;background:#7b4f35;padding:10px;border:6px solid #3d261a}.backgammon-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-size:.82rem}.backgammon-points{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:1fr 1fr;aspect-ratio:2/1;background:#cda777}.backgammon-point{position:relative;display:flex;justify-content:center;border:0;background:transparent;min-width:0;padding:4px;cursor:pointer}.backgammon-point::before{content:"";position:absolute;inset:0;clip-path:polygon(0 0,100% 0,50% 100%);background:#71452f}.backgammon-point:nth-child(even)::before{background:#e2c99e}.backgammon-point.bottom-point{align-items:end}.backgammon-point.bottom-point::before{clip-path:polygon(50% 0,100% 100%,0 100%)}.backgammon-stack{position:relative;z-index:2;display:grid;place-items:center;width:min(34px,90%);aspect-ratio:1;border-radius:50%;font-weight:800;box-shadow:0 2px 4px #0007}.white-stack{background:#f5ead2;color:#3c2b21}.black-stack{background:#28231f;color:#f5d378}.selected-point{box-shadow:inset 0 0 0 4px #dbfa72}.legal-point{filter:brightness(1.25)}.backgammon-off{width:100%;margin-top:9px;padding:8px;border:0;border-radius:7px;font:inherit;font-weight:700}.backgammon-off:disabled{opacity:.45}
 .launch { margin-top: 0; background: #efede3; }
 .arcade { margin: 16px 0 8px; border-radius: 10px; padding: 12px; background: #1c2230; color: #f8f7f2; }
 .arcade-status, .arcade-score { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; font-size: .85rem; }

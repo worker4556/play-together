@@ -127,12 +127,14 @@ function connect() {
     voice.disconnect()
     connected = false
     paused = true
+    byId('pause').disabled = true
     byId('reconnect').hidden = false
     setConnection('Открыто в другой вкладке')
     setNotice('Вы вошли в другой вкладке. Для игры здесь нажмите «Подключиться снова».')
     if (state) redraw()
   })
   stream = connection
+  byId('pause').disabled = true
   voice.attach(connection)
   byId('reconnect').hidden = true
   setConnection('Подключаемся…')
@@ -141,6 +143,7 @@ function connect() {
     if (connection !== stream || (state && snapshot.version < state.version)) return
     if (!connected && state) rejoined = true
     connected = true
+    byId('pause').disabled = false
     state = snapshot
     music.sync(state)
     voice.sync(state.members, session.memberId)
@@ -156,6 +159,7 @@ function connect() {
   }
   connection.onerror = () => {
     if (connection !== stream) return
+    byId('pause').disabled = true
     if (connected) recoveringAt = performance.now()
     music.disconnect()
     voice.disconnect()
@@ -189,9 +193,9 @@ function reconnect() {
 }
 
 async function sendCommand(body, replay = false) {
-  if (!connected || pending) return false
+  if (!connected || !state || pending) return false
   pending = true
-  const data = replay ? body : { ...body, id: commandId() }
+  const data = replay ? body : { selection: state.selection, ...body, id: commandId() }
   redraw()
   if (!replay && data.type === 'start') {
     lastStart = data
@@ -274,6 +278,7 @@ byId('invite').onclick = async () => {
   } catch {
     byId('invite-fallback').hidden = false
     byId('invite-url').select()
+    setNotice('Скопируйте выделенную ссылку и отправьте её другу.')
   }
 }
 byId('ready').onclick = () => sendCommand({
@@ -319,18 +324,29 @@ window.addEventListener('pageshow', event => {
   connect()
 })
 
-games = await fetch('/catalog.json').then(response => response.json())
-if (location.hash.startsWith('#watch=')) {
-  spectate(games, location.hash.slice(7))
-} else if (session) {
-  showRoom()
-} else {
-  syncHeader(false)
-  if (inviteRoom) {
-    byId('entry-title').textContent = 'Друг зовёт играть'
-    byId('entry-text').textContent = 'Войдите в комнату, чтобы увидеть выбранную игру.'
-    byId('enter').textContent = 'Войти в комнату'
-    byId('entry-meta').textContent = 'Гостевой вход · слот уже ждёт вас'
+try {
+  const response = await fetch('/catalog.json', { signal: AbortSignal.timeout(9000) })
+  if (!response.ok) throw new Error('Каталог недоступен')
+  games = await response.json()
+  if (location.hash.startsWith('#watch=')) {
+    spectate(games, location.hash.slice(7))
+  } else if (session) {
+    showRoom()
+  } else {
+    syncHeader(false)
+    if (inviteRoom) {
+      byId('entry-title').textContent = 'Друг зовёт играть'
+      byId('entry-text').textContent = 'Войдите в комнату, чтобы увидеть выбранную игру.'
+      byId('enter').textContent = 'Войти в комнату'
+      byId('entry-meta').textContent = 'Гостевой вход · слот уже ждёт вас'
+    }
+    byId('enter').disabled = false
   }
-  byId('enter').disabled = false
+  byId('splash').classList.add('loaded')
+} catch (error) {
+  console.error(error)
+  byId('boot-status').textContent = 'Не удалось загрузить игры. Проверьте соединение.'
+  byId('retry-load').hidden = false
+} finally {
+  clearTimeout(bootTimeout)
 }

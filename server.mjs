@@ -495,12 +495,17 @@ function apply(room, member, data) {
     }
     return { accepted }
   }
+  if (['start', 'select', 'sideChoice', 'symbolChoice', 'next'].includes(data.type) &&
+      data.selection !== undefined && data.selection !== room.selection) {
+    throw new RequestError(409, 'Выбор изменился. Проверьте игру и настройки.')
+  }
   if (data.type === 'sideChoice') {
     if (member.role !== 'host') throw new RequestError(403, 'Цвет выбирает ведущий.')
     if (!['chess', 'checkers', 'backgammon'].includes(room.gameId) || room.launch) throw new RequestError(409, 'Сначала выберите настольную игру.')
     if (!['host-white', 'host-black', 'random'].includes(data.value)) throw new RequestError(400, 'Неизвестный вариант цвета.')
     if (room.sideChoice === data.value) return
     room.sideChoice = data.value
+    room.selection++
     for (const player of room.members.values()) player.ready = false
     event(room, 'sideChoice', member, { value: data.value })
     return
@@ -511,6 +516,7 @@ function apply(room, member, data) {
     if (!['host-x', 'host-o', 'random'].includes(data.value)) throw new RequestError(400, 'Неизвестный символ.')
     if (room.symbolChoice === data.value) return
     room.symbolChoice = data.value
+    room.selection++
     for (const player of room.members.values()) player.ready = false
     event(room, 'symbolChoice', member, { value: data.value })
     return

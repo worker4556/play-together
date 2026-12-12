@@ -343,6 +343,27 @@ test('два игрока проходят три игры, восстанавл
     ['ping-pong', 0, 0, 0, 0, 0],
   ])
 
+  for (const [gameId, type, value] of [['chess', 'sideChoice', 'host-white'], ['tic-tac-toe', 'symbolChoice', 'host-x']]) {
+    const owner = (await post('/api/rooms')).data
+    const friend = (await post('/api/rooms/' + owner.roomId + '/join')).data
+    const ownerFeed = await subscribe(owner)
+    const friendFeed = await subscribe(friend)
+    await ownerFeed.until(bothConnected)
+    await send(owner, 'select', { gameId })
+    const { selection } = await friendFeed.until(s => s.gameId === gameId)
+    assert.equal((await send(owner, type, { value, selection })).status, 200)
+    assert.equal((await send(friend, 'ready', { value: true, selection })).status, 409)
+    const updated = await friendFeed.until(s => s[type] === value)
+    assert.equal(updated.selection, selection + 1)
+    for (const client of [owner, friend]) {
+      assert.equal((await send(client, 'ready', { value: true, selection: updated.selection })).status, 200)
+    }
+    assert.equal((await send(owner, 'start', { selection })).status, 409)
+    assert.equal((await send(owner, 'start', { selection: updated.selection })).status, 200)
+    ownerFeed.close()
+    friendFeed.close()
+  }
+
   for (const gameId of ['air-hockey', 'ping-pong']) {
     const sportHost = (await post('/api/rooms')).data
     const sportGuest = (await post('/api/rooms/' + sportHost.roomId + '/join')).data

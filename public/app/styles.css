@@ -142,8 +142,8 @@ button:disabled { cursor: default; opacity: .4; }
 .brand:hover { color: #fff; }
 .brand-logo {
   display: block;
-  width: 28px;
-  height: 28px;
+  width: 48px;
+  height: 34px;
   flex: none;
 }
 .brand-name {
@@ -1223,3 +1223,57 @@ body.crm .site-header {
 }
 #recap-dialog::backdrop { background: #000a; }
 #evening { width: 100%; border-radius: 12px; margin-bottom: 14px; }
+
+#splash {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 16px;
+  padding: 20px;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 43%, #382378, #17132f 50%, #0c0b15);
+}
+#splash strong {
+  font-size: clamp(32px, 6vw, 56px);
+  letter-spacing: -.045em;
+}
+#boot-status { color: #d3cbf7; }
+#splash img { animation: float-pad 1.8s ease-in-out infinite alternate; }
+#splash.loaded {
+  pointer-events: none;
+  animation: fade-splash .55s ease-in forwards;
+}
+#splash.loaded img { animation: none; }
+@keyframes float-pad { to { transform: translateY(-9px) rotate(-4deg); } }
+@keyframes fade-splash { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  #splash img { animation: none; }
+  #splash.loaded { display: none; }
+}
+
+.social-tools { margin-top: 20px; border-top: 1px solid #ffffff20; padding-top: 16px; }
+.social-tools summary { cursor: pointer; font-weight: 600; }
+#voice-status { color: var(--mute); margin-left: 8px; font-size: 14px; }
+.social-tools:has(#voice-talk[aria-pressed=true]) #voice-status { color: var(--ok); }
+.header-actions, .lobby-card-head { flex-wrap: wrap; }
+#leaderboard-name, .comms select, .comms-row > * { max-width: 100%; }
+#leaderboard-name {
+  font: inherit;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--surface-3);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+@media (max-width: 720px) {
+  .site-header { position: static; gap: 10px; }
+  .header-actions .ghost { padding: 8px 12px; min-height: 40px; }
+  .lobby-head-actions { justify-content: flex-start; }
+  .lobby-card, .panel { padding: 16px; }
+  .lobby-actions { margin-left: 0; }
+  .comms-row > button { white-space: normal; }
+  #voice-status { display: block; margin: 6px 0 0; }
+}

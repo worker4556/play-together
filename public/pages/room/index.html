@@ -4,18 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Играем вместе</title>
+  <link rel="icon" href="/app/brand-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app/styles.css">
   <script type="module" src="/pages/room/index.js"></script>
 </head>
 <body>
+  <div id="splash" role="status" aria-live="polite">
+    <img src="/app/brand-mark.svg" width="172" height="121" alt="">
+    <strong>Играем вместе</strong>
+    <span id="boot-status">Загружаем игры…</span>
+    <a class="secondary" href="" id="retry-load" hidden>Повторить загрузку</a>
+    <noscript>Включите JavaScript и обновите страницу.</noscript>
+  </div>
+  <script>
+    const bootTimeout = setTimeout(() => {
+      document.getElementById('boot-status').textContent = 'Загрузка затянулась. Проверьте соединение.'
+      document.getElementById('retry-load').hidden = false
+    }, 10000)
+  </script>
   <header class="site-header">
     <div class="header-left">
       <a href="/" class="brand" aria-label="Играем вместе">
-        <svg class="brand-logo" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-          <rect x="2" y="8" width="24" height="13" rx="6.5" fill="#FFCC00"/>
-          <circle cx="9.5" cy="14.5" r="3.75" fill="#3B82F6"/>
-          <circle cx="18.75" cy="14.5" r="3" fill="#EF4444"/>
-        </svg>
+        <img class="brand-logo" src="/app/brand-mark.svg" alt="">
         <span class="brand-name">Играем вместе</span>
       </a>
       <label class="search" aria-label="Поиск игры" hidden>
@@ -26,7 +36,7 @@
     <div class="header-actions">
       <span id="connection" aria-live="polite" hidden></span>
       <a class="ghost" href="/analytics" target="_blank" rel="noopener">Аналитика</a>
-      <a class="ghost" href="/leaderboard" target="_blank" rel="noopener">Таблица лидеров ↗</a>
+      <a class="ghost" href="/leaderboard" target="_blank" rel="noopener">Рейтинг ↗</a>
     </div>
   </header>
 
@@ -35,7 +45,7 @@
 
     <section id="entry" class="page-hero" aria-labelledby="entry-title">
       <h1 id="entry-title">Лобби для двоих</h1>
-      <p id="entry-text" class="lede">Собери друга по ссылке, выберите игру и начните сессию вместе.</p>
+      <p id="entry-text" class="lede">Пригласите друга по ссылке, выберите игру и подтвердите готовность.</p>
       <div class="lobby-card entry-card">
         <div class="lobby-card-head">
           <div>
@@ -104,56 +114,57 @@
           </label>
         </div>
 
-        <section class="comms" aria-label="Связь с другом">
-          <div class="comms-row">
-            <button class="secondary" id="voice-join" disabled>Войти в голосовой канал</button>
-            <select id="voice-mode" aria-label="Режим микрофона">
-              <option value="hold">Удерживать V</option>
-              <option value="toggle">Переключать по V</option>
-              <option value="open">Открытый микрофон</option>
-            </select>
-            <button class="secondary" id="voice-talk" hidden></button>
-            <button class="secondary" id="voice-play" hidden>Включить звук друга</button>
-            <audio id="voice-audio" autoplay></audio>
-          </div>
-          <div class="comms-row">
-            <span class="muted" id="voice-status" role="status">Микрофон выключен</span>
-            <div class="quick-signals" aria-label="Быстрые сигналы">
-              <button data-ping="go" disabled>Поехали!</button>
-              <button data-ping="wait" disabled>Минутку</button>
-              <button data-ping="nice" disabled>Класс!</button>
-            </div>
-          </div>
-          <output id="signal-toast" hidden></output>
-        </section>
-
-        <section class="comms" aria-label="Музыка комнаты">
-          <div class="comms-row">
-            <strong>Музыка комнаты</strong>
-            <select id="track" aria-label="Трек комнаты" disabled>
-              <option value="lofi">После дождя · Lo-fi</option>
-              <option value="neon">Ночной заезд · Электро</option>
-              <option value="orbit">Орбита · Эмбиент</option>
-            </select>
-            <button id="music-play" class="secondary" hidden>Запустить для двоих</button>
-            <button id="music-listen" class="secondary" hidden>Слушать</button>
-            <label class="comms-row">У меня
-              <input id="music-volume" type="range" min="0" max="100" value="28" aria-label="Моя громкость">
-            </label>
-            <span class="muted" id="music-status" role="status"></span>
-          </div>
-        </section>
-
         <ul id="members" class="lobby-slots" aria-live="polite"></ul>
 
         <div class="lobby-foot">
           <p id="hint" class="muted" aria-live="polite"></p>
           <button id="reconnect" class="secondary" hidden>Подключиться снова</button>
           <div class="lobby-actions">
-            <button id="ready" class="secondary">Готов</button>
+            <button id="ready" class="secondary" disabled>Готов</button>
             <button id="start" class="primary" hidden>Начать вместе</button>
           </div>
         </div>
+        <output id="signal-toast" hidden></output>
+        <details class="social-tools">
+          <summary>Голос, музыка и быстрые сигналы <span id="voice-status" role="status">Микрофон выключен</span></summary>
+          <section class="comms" aria-label="Связь с другом">
+            <div class="comms-row">
+              <button class="secondary" id="voice-join" disabled>Войти в голосовой канал</button>
+              <select id="voice-mode" aria-label="Режим микрофона">
+                <option value="hold">Удерживать V</option>
+                <option value="toggle">Переключать по V</option>
+                <option value="open">Открытый микрофон</option>
+              </select>
+              <button class="secondary" id="voice-talk" hidden></button>
+              <button class="secondary" id="voice-play" hidden>Включить звук друга</button>
+              <audio id="voice-audio" autoplay></audio>
+            </div>
+            <div class="comms-row">
+              <div class="quick-signals" aria-label="Быстрые сигналы">
+                <button data-ping="go" disabled>Поехали!</button>
+                <button data-ping="wait" disabled>Минутку</button>
+                <button data-ping="nice" disabled>Класс!</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="comms" aria-label="Музыка комнаты">
+            <div class="comms-row">
+              <strong>Музыка комнаты</strong>
+              <select id="track" aria-label="Трек комнаты" disabled>
+                <option value="lofi">После дождя · Lo-fi</option>
+                <option value="neon">Ночной заезд · Электро</option>
+                <option value="orbit">Орбита · Эмбиент</option>
+              </select>
+              <button id="music-play" class="secondary" hidden>Запустить для двоих</button>
+              <button id="music-listen" class="secondary" hidden>Слушать</button>
+              <label class="comms-row">У меня
+                <input id="music-volume" type="range" min="0" max="100" value="28" aria-label="Моя громкость">
+              </label>
+              <span class="muted" id="music-status" role="status"></span>
+            </div>
+          </section>
+        </details>
       </div>
 
       <section id="party-tools" class="panel" hidden>
@@ -251,7 +262,7 @@
       <details class="diagnostics" id="diagnostics">
         <summary>Журнал событий</summary>
         <div id="demo-controls" class="tools" hidden>
-          <button id="pause" class="secondary">Имитировать потерю связи</button>
+          <button id="pause" class="secondary" disabled>Имитировать потерю связи</button>
           <button id="replay" class="secondary" disabled>Повторить команду старта</button>
           <p id="recovered" class="muted" aria-live="polite"></p>
         </div>

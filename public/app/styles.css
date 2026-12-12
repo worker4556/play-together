@@ -1135,3 +1135,9 @@ body.crm .site-header {
 @media (prefers-reduced-motion: reduce) {
   .primary, .secondary, .game, .header-cta { transition: none; }
 }
+.room-chat { margin-block: 1rem; }
+.room-chat-log { max-height: 12rem; overflow-y: auto; overflow-wrap: anywhere; }
+.room-chat-log p { margin: .4rem 0; white-space: pre-wrap; }
+.room-chat-form { display: flex; flex-wrap: wrap; gap: .5rem; }
+.room-chat-form input { flex: 1 1 12rem; min-width: 0; padding: .6rem; font: inherit; }
+#room-chat-status:empty { display: none; }

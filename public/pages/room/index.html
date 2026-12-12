@@ -152,6 +152,15 @@
             </div>
           </div>
           <p id="arcade-result" class="arcade-result" role="status" hidden></p>
+          <section class="room-chat" aria-labelledby="room-chat-title">
+            <h3 id="room-chat-title">Чат с другом</h3>
+            <div id="room-chat-log" class="room-chat-log" role="log" aria-label="Сообщения комнаты"></div>
+            <form id="room-chat-form" class="room-chat-form">
+              <input id="room-chat-input" aria-label="Сообщение" placeholder="Написать другу…" maxlength="300" required autocomplete="off">
+              <button id="room-chat-send" class="secondary" type="submit">Отправить</button>
+            </form>
+            <p id="room-chat-status" role="status"></p>
+          </section>
           <button id="next" class="secondary" hidden>Передать выбор</button>
           <div class="feedback" id="feedback" hidden>
             <div id="feedback-controls" role="group" aria-labelledby="feedback-label">

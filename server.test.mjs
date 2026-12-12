@@ -177,6 +177,15 @@ test('два игрока проходят три игры, восстанавл
     restored.until(s => !!s.launch),
   ])
   assert.deepEqual(hostStart.launch, guestStart.launch)
+  assert.equal((await send(host, 'chat', { text: '   ' })).status, 400)
+  assert.equal((await send(host, 'chat', { text: ' Удачи! ' })).status, 200)
+  const [hostChat, guestChat] = await Promise.all([
+    hostEvents.until(s => s.chat.length === 1),
+    restored.until(s => s.chat.length === 1),
+  ])
+  assert.deepEqual(hostChat.chat, guestChat.chat)
+  assert.equal(guestChat.chat[0].text, 'Удачи!')
+  assert.equal(guestChat.chat[0].role, 'host')
   assert.equal(hostStart.log.filter(entry => entry.name === 'start').length, 1)
   assert.equal((await send(host, 'start')).status, 409)
   const firstVote = { launchId: hostStart.launch.id, vote: 'easy' }

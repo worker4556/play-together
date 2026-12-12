@@ -29,8 +29,50 @@ let connected = false
 let pending = false
 let recoveringAt
 let lastStart = session ? loadLastStart(session.roomId) : null
+let chatPending = false
+let lastChatId
+
+function renderChat() {
+  const messages = state?.chat || []
+  const log = byId('room-chat-log')
+  const last = messages.at(-1)?.id
+  if (last !== lastChatId) {
+    lastChatId = last
+    log.replaceChildren(...messages.map(message => {
+      const line = document.createElement('p')
+      const author = document.createElement('strong')
+      const own = state.members.find(member => member.id === session.memberId)?.role === message.role
+      author.textContent = own ? 'Вы' : 'Друг'
+      line.append(author, ' · ', message.text)
+      return line
+    }))
+    log.scrollTop = log.scrollHeight
+  }
+  byId('room-chat-send').disabled = !connected || !state?.launch || chatPending
+}
+
+byId('room-chat-form').onsubmit = async event => {
+  event.preventDefault()
+  const input = byId('room-chat-input')
+  const draft = input.value
+  if (!draft.trim() || !connected || !state?.launch || chatPending) return
+  const status = byId('room-chat-status')
+  chatPending = true
+  status.textContent = ''
+  renderChat()
+  try {
+    await post(roomPath(session, 'command'), { id: commandId(), type: 'chat', text: draft })
+    if (input.value === draft) input.value = ''
+  } catch (error) {
+    status.textContent = error.message || 'Не удалось отправить сообщение.'
+  } finally {
+    chatPending = false
+    renderChat()
+  }
+}
 
 function redraw() {
+  renderChat()
   renderRoom({
     state,
     session,

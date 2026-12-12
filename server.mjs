@@ -52,11 +52,17 @@ const assets = new Map([
   ['/tic-tac-toe/game.js', ['text/javascript', 'tic-tac-toe/game.js']],
   ['/tic-tac-toe/styles.css', ['text/css', 'tic-tac-toe/styles.css']],
   ['/catalog.json', ['application/json', 'catalog.json']],
-].map(([url, [mime, file]]) => [url, [mime, readFileSync(new URL(file, import.meta.url))]]))
-const catalog = JSON.parse(assets.get('/catalog.json')[1])
+].map(([url, [mime, file]]) => {
+  const pathUrl = new URL(file, import.meta.url)
+  return [url, { mime, pathUrl, cached: readFileSync(pathUrl) }]
+}))
+const demo = process.argv.includes('--demo')
+function assetBody(entry) {
+  return demo ? readFileSync(entry.pathUrl) : entry.cached
+}
+const catalog = JSON.parse(assetBody(assets.get('/catalog.json')).toString('utf8'))
 const games = new Map(catalog.filter(game => !game.externalUrl).map(game => [game.id, game]))
 const rooms = new Map()
-const demo = process.argv.includes('--demo')
 const leaderboard = createLeaderboard(process.env.LEADERBOARD_FILE ?? 'leaderboard.ndjson')
 const pilotKey = process.env.PILOT_KEY
 if (pilotKey && !/^[A-Za-z0-9_-]{32,}$/.test(pilotKey)) throw new Error('PILOT_KEY must be a URL-safe random key.')
@@ -519,13 +525,15 @@ const server = createServer(async (req, res) => {
       }
     }
     if ((method === 'GET' || method === 'HEAD') && assets.has(path)) {
-      const [mime, data] = assets.get(path)
-      const type = mime.startsWith('text/') || mime.includes('javascript') || mime.includes('json')
-        ? mime + '; charset=utf-8'
-        : mime
+      const entry = assets.get(path)
+      const data = assetBody(entry)
+      const type = entry.mime.startsWith('text/') || entry.mime.includes('javascript') || entry.mime.includes('json')
+        ? entry.mime + '; charset=utf-8'
+        : entry.mime
       res.writeHead(200, {
         'Content-Type': type,
         'Content-Length': data.byteLength,
+        'Cache-Control': 'no-store',
       })
       return res.end(method === 'HEAD' ? undefined : data)
     }

@@ -555,7 +555,6 @@ h2 {
   text-decoration: none;
   cursor: pointer;
   outline: none;
-  transition: background .15s ease;
 }
 .game:hover:not(:disabled) {
   background: #25252c;
@@ -568,7 +567,14 @@ h2 {
   background: #1c1c22;
   box-shadow: none;
 }
-.game:disabled { opacity: .5; cursor: default; }
+.game:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.game.is-locked,
+.game.is-locked:disabled {
+  opacity: .5;
+}
 .game-cover {
   display: grid;
   place-items: center;
@@ -620,7 +626,8 @@ h2 {
   line-height: 18px;
   color: var(--mute);
 }
-.selected {
+.game.is-selected::after {
+  content: 'Выбрана';
   position: absolute;
   top: 10px;
   right: 10px;
@@ -630,13 +637,14 @@ h2 {
   display: inline-flex;
   align-items: center;
   border-radius: var(--pill);
-  background: var(--purple);
+  background: #3f3f46;
   color: #fff;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: .04em;
   text-transform: uppercase;
   line-height: 1;
+  pointer-events: none;
 }
 
 .choice-row {

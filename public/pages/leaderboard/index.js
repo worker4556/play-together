@@ -78,12 +78,6 @@ function renderStatus(data) {
   status.append(started, done)
 }
 
-function finishFirstPaint() {
-  if (!firstPaint) return
-  firstPaint = false
-  pageLoader.hide()
-}
-
 async function load() {
   const current = ++request
   const query = filter.value ? '?game=' + encodeURIComponent(filter.value) : ''
@@ -121,13 +115,19 @@ async function load() {
         item.players.host + ' / ' + item.players.guest, result(item),
       ]))
       : [emptyRow(4, 'Сессий ещё нет', 'Загляните сюда после игры.')]))
-    finishFirstPaint()
+    if (firstPaint) {
+      firstPaint = false
+      pageLoader.hide()
+    }
   } catch {
     if (current !== request) return
     dataLoader.hide()
     status.className = 'leaderboard-status is-error'
     status.textContent = 'Не удалось загрузить рейтинг. Обновите страницу.'
-    finishFirstPaint()
+    if (firstPaint) {
+      firstPaint = false
+      pageLoader.hide()
+    }
   }
 }
 

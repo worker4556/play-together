@@ -1,4 +1,21 @@
-/** Circular page/data loader — one bright arc. */
+/** Circular loader — one bright arc. */
+
+const BOOT_KEY = 'pt-booted'
+const PAGE_LOADER_MIN_MS = 1000
+
+function alreadyBooted() {
+  try {
+    return sessionStorage.getItem(BOOT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function markBooted() {
+  try {
+    sessionStorage.setItem(BOOT_KEY, '1')
+  } catch {}
+}
 
 export function createLoader({ size = 56, label = 'Загрузка' } = {}) {
   const wrap = document.createElement('span')
@@ -23,19 +40,24 @@ function hidePageLoader(root) {
     root.hidden = true
   }
   document.body.classList.remove('is-page-loading')
+  document.documentElement.classList.add('pt-skip-loader')
 }
 
-const PAGE_LOADER_MIN_MS = 1000
-
-/** Full-viewport page loader. Reuses #page-loader if present. Call hide() when ready. */
+/**
+ * Full-viewport loader for the first visit in a tab session.
+ * Skipped when switching between site pages after the first boot.
+ */
 export function mountPageLoader({ label = 'Загрузка' } = {}) {
-  let root = document.getElementById('page-loader')
-  if (!root) {
-    root = document.createElement('div')
-    root.id = 'page-loader'
-    root.className = 'pt-loader-screen'
-    document.body.prepend(root)
+  const root = document.getElementById('page-loader')
+  if (alreadyBooted()) {
+    hidePageLoader(root)
+    return { root, hide() {} }
   }
+
+  if (!root) {
+    return { root: null, hide() { markBooted() } }
+  }
+
   if (!root.querySelector('.pt-loader')) {
     root.replaceChildren(createLoader({ size: 72, label }))
   } else {
@@ -51,6 +73,7 @@ export function mountPageLoader({ label = 'Загрузка' } = {}) {
     async hide() {
       if (hidden) return
       hidden = true
+      markBooted()
       const left = PAGE_LOADER_MIN_MS - (performance.now() - shownAt)
       if (left > 0) await new Promise(resolve => setTimeout(resolve, left))
       hidePageLoader(root)

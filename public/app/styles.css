@@ -1481,16 +1481,13 @@ button:hover .ext-arrow {
 body.is-page-loading > :not(#page-loader) {
   visibility: hidden;
 }
+html.pt-skip-loader #page-loader {
+  display: none !important;
+}
+html.pt-skip-loader body.is-page-loading > :not(#page-loader) {
+  visibility: visible;
+}
 
-.pt-loader-host {
-  display: grid;
-  place-items: center;
-  min-height: 120px;
-  padding: var(--space-3);
-}
-.pt-loader-host:not(.is-loading):empty {
-  display: none;
-}
 .pt-loader--inline {
   margin-inline: auto;
 }

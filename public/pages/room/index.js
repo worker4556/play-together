@@ -1,3 +1,4 @@
+import { setupMusic } from '/pages/room/music.js'
 import { setupParty, spectate } from '/pages/room/party.js'
 import { setupVoice } from '/pages/room/voice.js'
 import {
@@ -38,6 +39,7 @@ let lastStart = session ? loadLastStart(session.roomId) : null
 let chatPending = false
 let lastChatId
 
+const music = setupMusic(data => post(roomPath(session, 'command'), { ...data, id: commandId() }))
 const voice = setupVoice(data => post(roomPath(session, 'command'), { ...data, id: commandId() }))
 
 function renderChat() {
@@ -118,6 +120,7 @@ function connect() {
     rejoined ||= !connected && !!state
     connected = true
     state = snapshot
+    music.sync(state)
     voice.sync(state.members, session.memberId)
     setNotice()
     setConnection('На связи', true)
@@ -131,6 +134,7 @@ function connect() {
   }
   connection.onerror = () => {
     if (connection !== stream) return
+    music.disconnect()
     voice.disconnect()
     connected = false
     byId('reconnect').hidden = false
@@ -291,6 +295,7 @@ byId('pause').onclick = () => {
     reconnect()
     return
   } else {
+    music.disconnect()
     voice.disconnect()
     paused = true
     connected = false

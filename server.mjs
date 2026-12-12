@@ -10,7 +10,10 @@ import { shoot } from './billiards.mjs'
 import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, recordRoomEvent } from './analytics.mjs'
 import { advanceRound, createRound, pauseRound, resumeRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, playSeaBattleAction, playCarcassonneAction, roundSnapshot } from './arcade.mjs'
 
+const tracks = ['lofi', 'neon', 'orbit']
 const assets = new Map([
+  ...tracks.map(id => ['/music/' + id + '.mp3', ['audio/mpeg', 'public/music/' + id + '.mp3']]),
+  ['/pages/room/music.js', ['text/javascript', 'public/pages/room/music.js']],
   ['/leaderboard', ['text/html', 'public/pages/leaderboard/index.html']],
   ['/pages/leaderboard/index.js', ['text/javascript', 'public/pages/leaderboard/index.js']],
   ['/pages/room/voice.js', ['text/javascript', 'public/pages/room/voice.js']],
@@ -102,6 +105,7 @@ async function readJson(req, allowEmpty = false) {
 
 function makeRoom() {
   return {
+    music: { track: tracks[0], startedAt: null, offset: 0, revision: 0 },
     chat: [], votes: new Set(), watchers: new Set(), watchKey: randomUUID(), moves: 0,
     recap: { games: {}, results: { host: 0, guest: 0, draw: 0, 'team-win': 0, 'team-loss': 0 } },
     id: randomUUID(), gameId: null, chooser: 'host', members: new Map(),
@@ -121,6 +125,7 @@ function addMember(room, role, identity) {
 
 function publicState(room, viewer) {
   return {
+    music: room.music,
     chat: room.chat, votes: [...room.votes], series: room.series, recap: room.recap,
     watchKey: viewer.role === 'host' ? room.watchKey : undefined, watching: room.watchers.size,
     match: room.match, picking: !!room.deck,
@@ -233,6 +238,21 @@ function choose(room, member, gameId) {
 }
 
 function apply(room, member, data) {
+  if (data.type === 'music') {
+    if (member.role !== 'host') throw new RequestError(403, 'Музыкой управляет ведущий.')
+    if (!tracks.includes(data.track) || typeof data.playing !== 'boolean') {
+      throw new RequestError(400, 'Выберите трек из списка.')
+    }
+    const music = room.music
+    if (data.revision !== music.revision) throw new RequestError(409, 'Плеер уже обновился.')
+    const now = Date.now()
+    const elapsed = music.startedAt === null ? 0 : now - music.startedAt
+    music.offset = data.track === music.track ? music.offset + elapsed : 0
+    music.startedAt = data.playing ? now : null
+    music.track = data.track
+    music.revision++
+    return broadcast(room)
+  }
   if (data.type === 'vote') {
     if (!room.round?.finished || room.series || room.launch.id !== data.launchId ||
         ![...room.members.values()].every(player => player.stream)) {

@@ -143,6 +143,17 @@ test('два игрока проходят три игры, восстанавл
   const send = (client, type, data = {}) => post(endpoint(client, 'command'), { id: randomUUID(), type, ...data })
   const bothConnected = s => s.members.length === 2 && s.members.every(m => m.connected)
   await hostEvents.until(bothConnected)
+  const playMusic = { track: 'neon', playing: true, revision: 0 }
+  assert.equal((await send(guest, 'music', playMusic)).status, 403)
+  assert.equal((await send(host, 'music', playMusic)).status, 200)
+  const playing = await guestEvents.until(s => s.music.revision === 1)
+  assert.equal(playing.music.track, 'neon')
+  assert.ok(playing.music.startedAt > 0)
+  assert.equal((await send(host, 'music', playMusic)).status, 409)
+  assert.equal((await send(host, 'music', { ...playMusic, playing: false, revision: 1 })).status, 200)
+  const stopped = await guestEvents.until(s => s.music.revision === 2)
+  assert.equal(stopped.music.startedAt, null)
+  assert.ok(stopped.music.offset >= 0)
   assert.equal((await send(guest, 'select', { gameId: 'slash' })).status, 403)
   assert.equal((await send(host, 'select', { gameId: 'flight' })).status, 200)
   const firstSelection = await guestEvents.until(s => s.gameId === 'flight')
@@ -165,6 +176,7 @@ test('два игрока проходят три игры, восстанавл
   console.log('Переподключение: снимок за ' + Math.round(performance.now() - reconnectStart) + ' мс')
   assert.equal(restoredState.members.find(m => m.role === 'guest').id, guest.memberId)
   assert.equal(restoredState.gameId, 'slash')
+  assert.deepEqual(restoredState.music, stopped.music)
   assert.ok(restoredState.log.some(entry => entry.name === 'reconnect' && entry.detail.offlineMs >= 0))
 
   const readyData = { value: true, selection: restoredState.selection }

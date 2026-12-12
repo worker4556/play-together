@@ -127,6 +127,23 @@
           <output id="signal-toast" hidden></output>
         </section>
 
+        <section class="comms" aria-label="Музыка комнаты">
+          <div class="comms-row">
+            <strong>Музыка комнаты</strong>
+            <select id="track" aria-label="Трек комнаты" disabled>
+              <option value="lofi">После дождя · Lo-fi</option>
+              <option value="neon">Ночной заезд · Электро</option>
+              <option value="orbit">Орбита · Эмбиент</option>
+            </select>
+            <button id="music-play" class="secondary" hidden>Запустить для двоих</button>
+            <button id="music-listen" class="secondary" hidden>Слушать</button>
+            <label class="comms-row">У меня
+              <input id="music-volume" type="range" min="0" max="100" value="28" aria-label="Моя громкость">
+            </label>
+            <span class="muted" id="music-status" role="status"></span>
+          </div>
+        </section>
+
         <ul id="members" class="lobby-slots" aria-live="polite"></ul>
 
         <div class="lobby-foot">

@@ -6,13 +6,16 @@
   <title>Играем вместе</title>
   <link rel="icon" href="/app/brand-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app/styles.css">
+  <link rel="stylesheet" href="/app/console.css">
+  <meta name="theme-color" content="#041736">
   <script type="module" src="/pages/room/index.js"></script>
 </head>
 <body class="play">
   <div id="splash" role="status" aria-live="polite">
     <div class="flyby" aria-hidden="true">
       <div id="streaks"></div>
-      <img src="/app/pad.svg" width="240" height="158" alt="">
+      <img class="pad-back" src="/app/duo.webp" width="1254" height="1254" alt="" fetchpriority="high">
+      <img class="pad-front" src="/app/duo.webp" width="1254" height="1254" alt="">
     </div>
     <strong>Играем вместе</strong>
     <span id="boot-status">Загружаем игры…</span>
@@ -34,43 +37,20 @@
     }, 10000)
   </script>
   <header class="site-header">
-    <div class="header-left">
-      <a href="/" class="brand" aria-label="Играем вместе">
-        <img class="brand-logo" src="/app/brand-mark.svg" alt="">
-        <span class="brand-name">Играем вместе</span>
-      </a>
-
-    </div>
-    <div class="header-actions">
+    <a href="/" class="brand" aria-label="Играем вместе, главная">
+      <img class="brand-logo" src="/app/brand-mark.svg" alt="">
+      <span class="brand-name">Играем вместе</span>
+    </a>
+    <nav class="header-actions" aria-label="Разделы">
       <span id="connection" aria-live="polite" hidden></span>
       <a class="ghost" href="/analytics" target="_blank" rel="noopener">Аналитика</a>
       <a class="ghost" href="/leaderboard" target="_blank" rel="noopener">Рейтинг</a>
-    </div>
+    </nav>
   </header>
 
   <main id="main">
     <div id="notice" role="alert" hidden></div>
 
-    <div class="tide" aria-hidden="true">
-      <svg viewBox="0 0 1600 900" preserveAspectRatio="none" fill="none">
-        <defs>
-          <linearGradient id="surf">
-            <stop stop-color="#1263ff" stop-opacity=".55"/>
-            <stop offset=".36" stop-color="#42adff"/>
-            <stop offset=".75" stop-color="#6ceaff"/>
-            <stop offset="1" stop-color="#748cff"/>
-          </linearGradient>
-          <linearGradient id="sheet" x2="0" y2="1">
-            <stop stop-color="#157aff" stop-opacity=".05"/>
-            <stop offset=".72" stop-color="#0c72ff" stop-opacity=".58"/>
-            <stop offset="1" stop-color="#0064ff" stop-opacity="0"/>
-          </linearGradient>
-        </defs>
-        <path fill="url(#sheet)" d="M-50 525C410 980 935 680 1650 140V450C1020 230 800 1060 -50 705Z"/>
-        <g stroke="url(#surf)" id="ripples"></g>
-        <path stroke="url(#surf)" stroke-width="2" d="M-50 525C410 980 935 680 1650 140"/>
-      </svg>
-    </div>
     <section id="entry" class="page-hero" aria-labelledby="entry-title">
       <div class="entry-copy">
         <h1 id="entry-title">Игра на двоих</h1>
@@ -82,7 +62,7 @@
         </form>
       </div>
       <div class="duo" aria-hidden="true">
-        <img src="/app/duo.webp" alt="" width="1280" height="1254" fetchpriority="high">
+        <img src="/app/duo.webp" alt="" width="1254" height="1254" fetchpriority="high">
       </div>
     </section>
 

@@ -20,8 +20,8 @@ function drawRecap({ recap, series }, games) {
   const canvas = byId('evening')
   const ctx = canvas.getContext('2d')
   const gradient = ctx.createLinearGradient(0, 0, 980, 620)
-  gradient.addColorStop(0, '#37237c')
-  gradient.addColorStop(1, '#10101c')
+  gradient.addColorStop(0, '#1459bc')
+  gradient.addColorStop(1, '#041635')
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, 1000, 620)
   function line(text, y, size, color = '#fff') {
@@ -32,7 +32,7 @@ function drawRecap({ recap, series }, games) {
   const ids = Object.keys(recap.games)
   const total = Object.values(recap.games).reduce((a, b) => a + b, 0)
   const r = recap.results
-  line('ИГРАЕМ ВМЕСТЕ    /    ' + new Date().toLocaleDateString('ru-RU'), 75, 26, '#c9bcff')
+  line('ИГРАЕМ ВМЕСТЕ    /    ' + new Date().toLocaleDateString('ru-RU'), 75, 26, '#ffac7e')
   line('Итоги вечера', 165, 72)
   line('Партий  ' + total + '     Разных игр  ' + ids.length, 245, 40)
   line('Победы   ·   Ведущий  ' + r.host + '    Друг  ' + r.guest + '    Ничьи  ' + r.draw, 314, 32)

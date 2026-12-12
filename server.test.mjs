@@ -529,7 +529,14 @@ test('обложки каталога и геймпады доступны в с
   const { origin } = await startServer(t)
   const games = await (await fetch(origin + '/catalog.json')).json()
   assert.ok(games.length > 0)
-  for (const path of ['/app/duo.webp', ...games.map(game => game.cover)]) {
+  const theme = await fetch(origin + '/app/console.css')
+  assert.equal(theme.status, 200)
+  assert.match(theme.headers.get('content-type'), /^text\/css/)
+  for (const route of ['/', '/analytics', '/leaderboard', '/chess/', '/checkers/', '/tic-tac-toe/']) {
+    const html = await (await fetch(origin + route)).text()
+    assert.ok(html.includes('/app/console.css') && html.includes('/app/brand-mark.svg'), route)
+  }
+  for (const path of ['/app/brand-mark.svg', '/app/wave.svg', '/app/duo.webp', ...games.map(game => game.cover)]) {
     assert.ok(path)
     const res = await fetch(origin + path)
     assert.equal(res.status, 200, path)

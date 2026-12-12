@@ -348,14 +348,6 @@ try {
     showRoom()
   } else {
     syncHeader(false)
-    const waves = byId('ripples')
-    for (let i = 0; i < 32; i++) {
-      const t = i / 31
-      const line = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-      line.setAttribute('d', `M-50 ${525+180*t}C${410+390*t} ${980+80*t} ${935+85*t} ${680-450*t} 1650 ${140+310*t}`)
-      line.setAttribute('opacity', String(.12 + .48 * (1-t)**3))
-      waves.append(line)
-    }
     if (inviteRoom) {
       byId('entry-title').textContent = 'Друг зовёт играть'
       byId('entry-text').textContent = 'Войдите по приглашению. Когда оба будете готовы, ведущий запустит игру.'
@@ -367,7 +359,7 @@ try {
   if (session || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     intro.hidden = true
   } else {
-    const wait = Math.max(0, 1060 - (performance.now() - introStart))
+    const wait = Math.max(0, 1350 - (performance.now() - introStart))
     intro.style.setProperty('--wait', wait + 'ms')
     intro.classList.add('loaded')
     const dismiss = () => {

@@ -6,8 +6,15 @@
   <title>Шашки</title>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="checkers.js"></script>
+<link rel="stylesheet" href="/app/console.css">
+<link rel="icon" href="/app/brand-mark.svg" type="image/svg+xml">
 </head>
-<body>
+<body class="console-board checkers">
+  <nav class="board-nav" aria-label="Разделы">
+    <a href="/"><img src="/app/brand-mark.svg" alt="">Играем вместе</a>
+    <a href="/analytics">Аналитика</a>
+    <a href="/leaderboard">Рейтинг</a>
+  </nav>
   <main>
     <header><div><p>Русские шашки</p><h1>Шашки</h1></div><button id="new-game">Новая партия</button></header>
     <section class="layout">

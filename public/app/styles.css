@@ -1146,3 +1146,5 @@ body.crm .site-header {
 .leaderboard-page table { width: 100%; border-collapse: collapse; }
 .leaderboard-page caption { text-align: left; font-weight: 700; padding-block: .5rem; }
 .leaderboard-page th, .leaderboard-page td { text-align: left; padding: .6rem; border-bottom: 1px solid #ccc; }
+.leaderboard-link { display: inline-flex; align-items: center; text-decoration: none; }
+.leaderboard-link[hidden] { display: none; }

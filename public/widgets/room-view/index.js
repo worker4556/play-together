@@ -197,6 +197,9 @@ export function renderRoom(ctx) {
 
   if (state.launch) {
     const game = games.find(item => item.id === state.launch.gameId)
+    const leaderboard = byId('game-leaderboard')
+    leaderboard.href = '/leaderboard?game=' + encodeURIComponent(game.id)
+    leaderboard.hidden = !state.round.finished
     byId('launch-label').textContent = 'Старт ' + state.launch.id.slice(0, 8).toUpperCase()
     byId('launch-title').textContent = game.title
     byId('launch-description').textContent = game.controls

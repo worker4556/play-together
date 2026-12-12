@@ -26,7 +26,7 @@
     <div class="header-actions">
       <span id="connection" aria-live="polite" hidden></span>
       <a class="ghost" href="/analytics" target="_blank" rel="noopener">Аналитика</a>
-      <a class="ghost" href="/leaderboard" target="_blank" rel="noopener">Лидеры</a>
+      <a class="ghost" href="/leaderboard" target="_blank" rel="noopener">Таблица лидеров ↗</a>
     </div>
   </header>
 
@@ -74,6 +74,7 @@
         <div class="lobby-foot">
           <p class="muted" id="entry-meta">Оба должны быть готовы перед стартом</p>
           <button id="enter" class="primary" disabled>Создать комнату</button>
+          <a class="secondary leaderboard-link" href="/leaderboard" target="_blank" rel="noopener">Посмотреть общий зачёт ↗</a>
           <label>Имя в рейтинге <input id="leaderboard-name" maxlength="24" autocomplete="nickname" placeholder="По желанию"></label>
         </div>
       </div>
@@ -154,6 +155,7 @@
             </div>
           </div>
           <p id="arcade-result" class="arcade-result" role="status" hidden></p>
+          <a id="game-leaderboard" class="secondary leaderboard-link" href="/leaderboard" target="_blank" rel="noopener" hidden>Рейтинг этой игры ↗</a>
           <section class="room-chat" aria-labelledby="room-chat-title">
             <h3 id="room-chat-title">Чат с другом</h3>
             <div id="room-chat-log" class="room-chat-log" role="log" aria-label="Сообщения комнаты"></div>

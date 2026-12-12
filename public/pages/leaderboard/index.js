@@ -4,6 +4,7 @@ const players = document.querySelector('#leaderboard-players')
 const sessions = document.querySelector('#leaderboard-sessions')
 const date = new Intl.DateTimeFormat('ru', { dateStyle: 'short', timeStyle: 'short' })
 let request = 0
+let initialGame = new URLSearchParams(location.search).get('game')
 
 function row(values) {
   const tr = document.createElement('tr')
@@ -34,6 +35,11 @@ async function load() {
     if (current !== request) return
     if (filter.options.length === 1) {
       for (const game of data.games) filter.add(new Option(game.title, game.id))
+      if (initialGame && data.games.some(game => game.id === initialGame)) {
+        filter.value = initialGame
+        initialGame = null
+        return load()
+      }
     }
     const titles = new Map(data.games.map(game => [game.id, game.title]))
     status.textContent = `Сессий начато: ${data.sessions}. Завершено: ${data.completed}.` +

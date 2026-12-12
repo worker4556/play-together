@@ -109,6 +109,7 @@ function boardInputs(sendBoard) {
     carcassonne: action => sendBoard('carcassonne', action),
     billiards: (angle, power) => sendBoard('billiards', { angle, power }),
     cards: (index, revision) => sendBoard('cards', { index, revision }),
+    tableSport: (x, y) => sendBoard('tableSport', { x, y }),
   }
 }
 

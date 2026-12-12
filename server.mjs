@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { performance } from 'node:perf_hooks'
+import { aimTableSport } from './table-sports.mjs'
 import { playCards } from './cards.mjs'
 import { shoot } from './billiards.mjs'
 import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, recordRoomEvent } from './analytics.mjs'
@@ -180,6 +181,12 @@ function connect(room, member, res) {
 }
 
 function apply(room, member, data) {
+  if (data.type === 'tableSport') {
+    const accepted = !!member.stream && !!room.round && room.launch.id === data.launchId &&
+      aimTableSport(room.round, member.role, data.x, data.y)
+    if (accepted) recordPlay(room, member.role)
+    return { accepted }
+  }
   if (data.type === 'cards') {
     const round = room.round
     const accepted = !!round?.cards && room.launch.id === data.launchId &&

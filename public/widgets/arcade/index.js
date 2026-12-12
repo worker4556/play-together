@@ -77,6 +77,7 @@ function targetLabel(target) {
 }
 
 function animate() {
+  if (current?.sport) return
   if (current?.cards) return
   if (Array.isArray(current?.balls)) return
   if (!current || current.finished) return
@@ -383,6 +384,68 @@ const boardPainters = {
   carcassonne: paintCarcassonne,
 }
 
+let sportCanvas
+
+function paintTableSport() {
+  const air = current.kind === 'air-hockey'
+  board.className = 'arcade-board'
+  if (board.firstChild !== sportCanvas || !sportCanvas) {
+    sportCanvas = document.createElement('canvas')
+    sportCanvas.width = 800
+    sportCanvas.height = 400
+    sportCanvas.style.width = '100%'
+    sportCanvas.style.touchAction = 'none'
+    sportCanvas.tabIndex = 0
+    sportCanvas.setAttribute('aria-label', 'Игровой стол. Управление указателем или стрелками.')
+    let lastInput = 0
+    let target
+    function move(x, y) {
+      if (!active || !current?.sport || current.finished) return
+      const now = performance.now()
+      if (now - lastInput < 45) return
+      lastInput = now
+      target = { x, y }
+      send.tableSport(x, y)
+    }
+    sportCanvas.onpointermove = sportCanvas.onpointerdown = event => {
+      const rect = sportCanvas.getBoundingClientRect()
+      move((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height)
+    }
+    sportCanvas.onkeydown = event => {
+      if (!current?.sport || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
+      event.preventDefault()
+      const { x, y } = target || current.sport.paddles[player]
+      move(Math.max(0, Math.min(1, x + (event.key === 'ArrowRight' ? .05 : event.key === 'ArrowLeft' ? -.05 : 0))),
+        Math.max(0, Math.min(1, y + (event.key === 'ArrowDown' ? .05 : event.key === 'ArrowUp' ? -.05 : 0))))
+    }
+    board.replaceChildren(sportCanvas)
+  }
+  const ctx = sportCanvas.getContext('2d')
+  ctx.fillStyle = air ? '#e5f1f5' : '#225c74'
+  ctx.fillRect(0, 0, 800, 400)
+  ctx.strokeStyle = air ? '#a44755' : '#fff'
+  ctx.strokeRect(4, 4, 792, 392)
+  ctx.beginPath()
+  ctx.moveTo(400, 0); ctx.lineTo(400, 400); ctx.stroke()
+  if (air) {
+    ctx.fillStyle = '#283d50'
+    ctx.fillRect(0, 112, 9, 176); ctx.fillRect(791, 112, 9, 176)
+  }
+  for (const [role, paddle] of Object.entries(current.sport.paddles)) {
+    ctx.fillStyle = role === 'host' ? '#dc584b' : '#267bce'
+    if (air) {
+      ctx.beginPath(); ctx.arc(paddle.x * 800, paddle.y * 400, 32, 0, Math.PI * 2); ctx.fill()
+    } else ctx.fillRect(paddle.x * 800 - 7, paddle.y * 400 - 52, 14, 104)
+  }
+  const { ball } = current.sport
+  ctx.fillStyle = air ? '#182438' : '#fff'
+  ctx.beginPath(); ctx.arc(ball.x * 800, ball.y * 400, 10, 0, Math.PI * 2); ctx.fill()
+  const { host, guest } = current.scores
+  byId('arcade-wave').textContent = player === 'host' ? 'Вы слева' : 'Вы справа'
+  byId('arcade-clock').textContent = `${host} : ${guest}`
+  byId('arcade-result').textContent = (host > guest ? 'Победил ведущий' : 'Победил друг') + ` · ${host} : ${guest}`
+}
+
 export function showArcade(snapshot, role, connected, action) {
   const changed = launch !== snapshot.launch?.id || current?.wave !== snapshot.round?.wave
   const finished = snapshot.round?.finished
@@ -398,9 +461,13 @@ export function showArcade(snapshot, role, connected, action) {
 
   const painter = boardPainters[current.kind]
   const billiards = Array.isArray(current.balls)
-  const boardGame = !!painter || billiards || !!current.cards
+  const boardGame = !!painter || billiards || !!current.cards || !!current.sport
   byId('arcade-timer-bar').parentElement.hidden = boardGame
   byId('arcade-host').parentElement.parentElement.hidden = boardGame
+  if (current.sport) {
+    paintTableSport()
+    return
+  }
   if (current.cards) {
     paintCards()
     return

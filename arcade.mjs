@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto'
+import { tableSports, createTableSport, tickTableSport } from './table-sports.mjs'
 import { cardKinds, createCards, cardsSnapshot } from './cards.mjs'
 import { billiards, createBilliards } from './billiards.mjs'
 import { createChessGame, playChessMove } from './chess-engine.mjs'
@@ -28,6 +29,7 @@ function board(kind, wave, random) {
 }
 
 export function createRound(kind, now, random = randomInt) {
+  if (tableSports.includes(kind)) return createTableSport(kind, now)
   if (cardKinds.includes(kind)) return { kind, cards: createCards(kind), scores: { host: 0, guest: 0 }, finished: false }
   if (Object.hasOwn(billiards, kind)) return createBilliards(kind)
   if (kind === 'chess') return { kind, chess: createChessGame(), colors: { white: 'host', black: 'guest' }, finished: false, scores: { host: 0, guest: 0 } }
@@ -48,6 +50,7 @@ export function createRound(kind, now, random = randomInt) {
 }
 
 export function advanceRound(round, now, connected = roles, random = randomInt) {
+  if (round.sport) return tickTableSport(round, now, connected)
   if (round.cards) return false
   if (Object.hasOwn(billiards, round.kind)) return false
   if (['chess', 'checkers', 'tic-tac-toe', 'backgammon', 'uno', 'sea-battle', 'carcassonne'].includes(round.kind)) return false
@@ -165,6 +168,11 @@ export function playAction(round, role, wave, slot, now) {
 
 export function roundSnapshot(round, role) {
   if (!round) return null
+  if (round.sport) {
+    const { ball, paddles } = round.sport
+    return { kind: round.kind, finished: round.finished, scores: round.scores,
+      sport: { ball, paddles: Object.fromEntries(Object.entries(paddles).map(([side, { x, y }]) => [side, { x, y }])) } }
+  }
   if (round.cards) return { ...round, cards: cardsSnapshot(round.cards, role) }
   if(round.kind==='uno')return {...round,uno:unoSnapshot(round.uno,role)}
   if(round.kind==='sea-battle')return {...round,seaBattle:seaBattleSnapshot(round.seaBattle,role)}

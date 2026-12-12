@@ -8,6 +8,7 @@ const board = byId('arcade-board')
 let current
 let launch
 let player
+let names = {}
 let active
 let send
 let previousState
@@ -457,7 +458,7 @@ function paintTableSport(reset = false) {
   const { host, guest } = current.scores
   byId('arcade-wave').textContent = player === 'host' ? 'Вы слева' : 'Вы справа'
   byId('arcade-clock').textContent = `${host} : ${guest}`
-  byId('arcade-result').textContent = (host > guest ? 'Победил ведущий' : 'Победил друг') + ` · ${host} : ${guest}`
+  byId('arcade-result').textContent = ('Победа · ' + names[host > guest ? 'host' : 'guest']) + ` · ${host} : ${guest}`
 }
 
 export function showArcade(snapshot, role, connected, action) {
@@ -467,6 +468,7 @@ export function showArcade(snapshot, role, connected, action) {
   current = snapshot.round
   launch = snapshot.launch?.id
   player = role
+  names = Object.fromEntries(snapshot.members.map(m => [m.role, m.name]))
   active = connected
   send = action
   byId('arcade').hidden = !current

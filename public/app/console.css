@@ -72,3 +72,28 @@ body.console-board { background:var(--ocean) fixed; color:#f5f9ff; font-family:s
   .play .site-header { gap:4px 12px }
   .play .leaderboard-page caption { font-size:19px }
 }
+
+/* Room navigation and connection status */
+.play .back-link {
+  display: inline-flex; align-items: center; min-height: 44px; margin: 0 0 8px;
+  padding: 6px 12px; background: transparent; color: #b6dfff; font: inherit;
+  font-weight: 600; text-decoration: none; border: 0; border-radius: 16px; cursor: pointer;
+}
+.play .back-link:hover, .play .back-link:focus-visible { background: #184989; color: white }
+.play .report-back { margin: 12px 4vw 0 }
+.play #room, .play #launch { scroll-margin-top: 85px }
+.play #match-players, .play .slot-copy strong { overflow-wrap: anywhere; white-space: normal }
+.play #match-players { font-weight: 650; color: #c4e7ff; margin: 0 0 12px }
+.play #recovery:not([hidden]) {
+  position: fixed; z-index: 120; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%;
+  transform: translateX(-50%); width: max-content; max-width: 94vw;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px;
+  padding: 14px 18px; border: 1px solid #6dbfff; border-radius: 20px;
+  background: #092557; color: white; box-shadow: 0 8px 36px #00102ca8; overflow-wrap: anywhere;
+}
+.play #reports { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; background: #041736 }
+.play #reports[open] { display: flex; flex-direction: column }
+.play #reports button { align-self: flex-start; margin: 10px 4vw }
+.play #reports iframe { flex: 1; width: 100%; border: 0 }
+.play:has(#reports[open]) { overflow: hidden }
+.play .back-link[hidden], .play #recovery[hidden] { display: none }

@@ -365,8 +365,8 @@ test('два игрока проходят три игры, восстанавл
   }
 
   for (const gameId of ['air-hockey', 'ping-pong']) {
-    const sportHost = (await post('/api/rooms')).data
-    const sportGuest = (await post('/api/rooms/' + sportHost.roomId + '/join')).data
+    const sportHost = (await post('/api/rooms', { name: 'Лис' })).data
+    const sportGuest = (await post('/api/rooms/' + sportHost.roomId + '/join', { name: 'Рысь' })).data
     const sportHostEvents = await subscribe(sportHost)
     const sportGuestEvents = await subscribe(sportGuest, true)
     await sportHostEvents.until(bothConnected)
@@ -380,8 +380,21 @@ test('два игрока проходят три игры, восстанавл
     assert.equal((await send(sportGuest, 'tableSport', { launchId: sport.launch.id, x: .9, y: .2 })).status, 200)
     const moved = s => s.round?.sport?.ball.x > .5 && Math.abs(s.round.sport.paddles.guest.y - .2) < .001
     await Promise.all([sportHostEvents.until(moved), sportGuestEvents.until(moved)])
-    sportHostEvents.close()
     sportGuestEvents.close()
+    const frozen = await sportHostEvents.until(s => s.round?.pausedAt != null)
+    assert.equal((await post(endpoint(sportGuest, 'pulse'))).status, 409)
+    const blocked = await send(sportHost, 'tableSport', { launchId: sport.launch.id, x: .1, y: .6 })
+    assert.equal(blocked.data.accepted, false)
+    const returning = await subscribe(sportGuest, true)
+    const live = await returning.until(s => s.members && bothConnected(s) && s.round?.pausedAt === null)
+    assert.equal(live.launch.id, sport.launch.id)
+    assert.deepEqual(live.round.scores, frozen.round.scores)
+    assert.deepEqual(live.members.map(m => m.name), ['Лис', 'Рысь'])
+    assert.equal((await send(sportGuest, 'tableSport', { launchId: sport.launch.id, x: .9, y: .75 })).data.accepted, true)
+    const playing = s => Math.abs(s.round?.sport?.paddles.guest.y - .75) < .001
+    await Promise.all([sportHostEvents.until(playing), returning.until(playing)])
+    returning.close()
+    sportHostEvents.close()
   }
 })
 

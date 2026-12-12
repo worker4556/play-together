@@ -1,0 +1,6 @@
+# The host relay in lan.mjs forwards Wi-Fi traffic to the loopback binding.
+services:
+  play-together:
+    environment:
+      LAN_IP: ${LAN_IP:?Set LAN_IP to the computer Wi-Fi IPv4 address}
+      LAN_PORT: ${LAN_PORT:-4298}

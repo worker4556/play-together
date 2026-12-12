@@ -9,12 +9,12 @@ export function createTableSport(kind, now) {
   }))
   return {
     kind, sport: { paddles, ball: { x: .5, y: .5, vx: .48, vy: .19 }, serveAt: now + 800 },
-    scores: { host: 0, guest: 0 }, finished: false, waveEndsAt: now + 33,
+    scores: { host: 0, guest: 0 }, finished: false, pausedAt: null, waveEndsAt: now + 33,
   }
 }
 
 export function aimTableSport(round, role, x, y) {
-  if (!round.sport || round.finished || !Number.isFinite(x) || !Number.isFinite(y)) return false
+  if (!round.sport || round.pausedAt != null || round.finished || !Number.isFinite(x) || !Number.isFinite(y)) return false
   const paddle = round.sport.paddles[role]
   paddle.targetX = clamp(x, role === 'host' ? .05 : .55, role === 'host' ? .45 : .95)
   paddle.targetY = clamp(y, .09, .91)
@@ -22,7 +22,7 @@ export function aimTableSport(round, role, x, y) {
 }
 
 export function tickTableSport(round, now, connected) {
-  if (round.finished || now < round.waveEndsAt) return false
+  if (round.pausedAt != null || round.finished || now < round.waveEndsAt) return false
   round.waveEndsAt = now + 33
   if (connected.length !== 2) return false
   const air = round.kind === 'air-hockey'

@@ -1,3 +1,4 @@
+import { isIPv4 } from 'node:net'
 import { newSeries, shuffled, recordResult, spectatorState } from './party.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -82,6 +83,10 @@ const rooms = new Map()
 const leaderboard = createLeaderboard(process.env.LEADERBOARD_FILE ?? 'leaderboard.ndjson')
 const pilotKey = process.env.PILOT_KEY
 if (pilotKey && !/^[A-Za-z0-9_-]{32,}$/.test(pilotKey)) throw new Error('PILOT_KEY must be a URL-safe random key.')
+const { LAN_IP, LAN_PORT } = process.env
+const lanOrigin = !pilotKey && /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(LAN_IP) &&
+  isIPv4(LAN_IP) && /^\d+$/.test(LAN_PORT) && +LAN_PORT > 0 && +LAN_PORT <= 65535
+  ? 'http://' + LAN_IP + ':' + LAN_PORT : null
 const pilotEntry = pilotKey ? '/team/' + pilotKey : null
 const pilotCookie = pilotKey ? 'play_together_pilot=' + createHash('sha256').update(pilotKey).digest('hex') : null
 const startedAt = new Date().toISOString()
@@ -142,14 +147,14 @@ function publicState(room, viewer) {
     card: room.deck?.[room.picks[viewer.role].length],
     progress: room.picks?.[viewer.role].length,
     id: room.id, version: room.version, selection: room.selection, gameId: room.gameId, chooser: room.chooser,
-    members: [...room.members.values()].map(({ id, role, ready, stream, voice }) => ({
-      id, role, ready, voice, connected: !!stream,
+    members: [...room.members.values()].map(({ id, role, ready, stream, voice, profile }) => ({
+      id, role, ready, voice, name: profile.name, connected: !!stream,
     })),
     launch: room.launch, round: roundSnapshot(room.round, viewer?.role), serverTime: Date.now(),
     sideChoice: room.sideChoice,
     symbolChoice: room.symbolChoice,
     log: room.log.slice(-30),
-    demo, pilotEntry,
+    demo, pilotEntry, lanOrigin,
   }
 }
 
@@ -371,6 +376,8 @@ function apply(room, member, data) {
     broadcast(room)
     return
   }
+  if (data.launchId && room.round && !room.round.finished &&
+      [...room.members.values()].some(player => !player.stream)) return { accepted: false }
   if (data.type === 'tableSport') {
     const accepted = !!member.stream && !!room.round && room.launch.id === data.launchId &&
       aimTableSport(room.round, member.role, data.x, data.y)
@@ -702,7 +709,8 @@ const server = createServer(async (req, res) => {
       if (!member) throw new RequestError(403, 'Гостевой доступ к комнате недействителен.')
       if (action === 'events' && method === 'GET') return connect(room, member, res, url.searchParams.get('frames') === '1')
       if (action === 'pulse' && method === 'POST') {
-        if (member.stream) member.stream.lastPulse = performance.now()
+        if (!member.stream) throw new RequestError(409, 'Подключитесь снова.')
+        member.stream.lastPulse = performance.now()
         res.writeHead(204)
         return res.end()
       }
@@ -716,7 +724,7 @@ const server = createServer(async (req, res) => {
         }
         if (!member.stream) throw new RequestError(409, 'Сначала восстановите соединение.')
         const result = apply(room, member, data)
-        if (data.type === 'arcade') {
+        if (data.type === 'arcade' || data.type === 'tableSport') {
           if (result.accepted) room.commands.set(key, data.type)
           return json(res, 200, result)
         }

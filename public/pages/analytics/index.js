@@ -1,3 +1,10 @@
+const backLink = document.querySelector('.report-back')
+if (window !== window.top) backLink.hidden = true
+else if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) {
+  backLink.textContent = '← Назад'
+  backLink.onclick = event => { event.preventDefault(); history.back() }
+}
+
 const byId = id => document.getElementById(id)
 const number = new Intl.NumberFormat('ru-RU')
 const clock = new Intl.DateTimeFormat('ru-RU', {

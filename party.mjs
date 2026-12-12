@@ -40,6 +40,7 @@ export function spectatorState(room) {
   const { round, launch, gameId, series, recap } = room
   const hidden = !!(round?.cards || round?.uno || round?.seaBattle)
   return {
+    members: [...(room.members?.values() || [])].map(({ role, profile }) => ({ role, name: profile.name })),
     gameId, series, recap, serverTime: Date.now(), hidden,
     launch: launch && { id: launch.id, gameId },
     round: hidden ? null : roundSnapshot(round, 'host'),

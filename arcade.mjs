@@ -80,9 +80,12 @@ export function pauseRound(round, now) {
 export function resumeRound(round, now) {
   if (!round || round.pausedAt == null) return false
   const downtime = now - round.pausedAt
-  round.startsAt += downtime
   round.waveEndsAt += downtime
-  round.endsAt += downtime
+  if (round.sport) round.sport.serveAt += downtime
+  else {
+    round.startsAt += downtime
+    round.endsAt += downtime
+  }
   round.pausedAt = null
   return true
 }
@@ -184,7 +187,7 @@ export function roundSnapshot(round, role) {
   if (!round) return null
   if (round.sport) {
     const { ball, paddles } = round.sport
-    return { kind: round.kind, finished: round.finished, scores: round.scores,
+    return { kind: round.kind, finished: round.finished, pausedAt: round.pausedAt, scores: round.scores,
       sport: { ball, paddles: Object.fromEntries(Object.entries(paddles).map(([side, { x, y }]) => [side, { x, y }])) } }
   }
   if (round.cards) return { ...round, cards: cardsSnapshot(round.cards, role) }

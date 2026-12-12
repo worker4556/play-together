@@ -56,7 +56,7 @@
         <h1 id="entry-title">Игра на двоих</h1>
         <p id="entry-text" class="lede">Пригласите друга по ссылке. Меняйте игры, оставаясь в одной комнате.</p>
         <form id="entry-form">
-          <label for="leaderboard-name">Имя в рейтинге</label>
+          <label for="leaderboard-name">Ник в комнате и рейтинге</label>
           <input id="leaderboard-name" maxlength="24" autocomplete="nickname" placeholder="По желанию">
           <button type="submit" id="enter" class="primary" disabled>Создать комнату</button>
         </form>
@@ -66,7 +66,17 @@
       </div>
     </section>
 
+    <a class="back-link" id="last-room" hidden>← Вернуться в комнату</a>
+    <dialog id="reports" aria-label="Статистика">
+      <button class="secondary" id="close-report">← Назад в комнату</button>
+      <iframe title="Статистика"></iframe>
+    </dialog>
     <section id="room" hidden>
+      <a class="back-link" href="/">← На главную</a>
+      <aside id="recovery" hidden>
+        <span id="recovery-text" role="status"></span>
+        <button class="primary" id="return-play">Вернуться в игру</button>
+      </aside>
       <header class="page-hero room-hero">
         <h1>Лобби друзей</h1>
         <ol class="steps" aria-label="Этапы запуска">
@@ -87,6 +97,7 @@
         </div>
 
         <div id="invite-fallback" hidden>
+          <span id="share-tip"></span>
           <label class="invite-field">Ссылка приглашения
             <input id="invite-url" readonly>
           </label>
@@ -112,6 +123,7 @@
           <p id="hint" class="muted" aria-live="polite"></p>
           <button id="reconnect" class="secondary" hidden>Подключиться снова</button>
           <div class="lobby-actions">
+            <button class="secondary" id="to-game" hidden>К игре ↓</button>
             <button id="pick-game" class="secondary" hidden>Выбрать игру ↓</button>
             <button id="ready" class="secondary" disabled>Готов</button>
             <button id="start" class="primary" hidden>Начать вместе</button>
@@ -190,6 +202,7 @@
       </dialog>
       <div class="panel catalog-panel">
         <div id="game-selection">
+          <button class="back-link" data-lobby>← В лобби</button>
           <div class="section-head">
             <h2>Каталог</h2>
             <p class="muted" id="catalog-hint"></p>
@@ -207,6 +220,8 @@
         </div>
 
         <section id="launch" class="launch" hidden>
+          <button class="back-link" data-lobby>← В лобби</button>
+          <p id="match-players"></p>
           <span class="kicker" id="launch-label">Совместный старт</span>
           <h2 id="launch-title"></h2>
           <p id="launch-description" class="muted"></p>

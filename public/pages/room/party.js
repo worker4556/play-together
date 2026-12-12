@@ -1,5 +1,5 @@
 import { gameCoverIcon } from '/shared/ui/game-icons.js'
-import { byId } from '/shared/api/index.js'
+import { byId, shareOrigin } from '/shared/api/index.js'
 import { showArcade } from '/widgets/arcade/index.js'
 
 const labels = {
@@ -90,7 +90,7 @@ export function setupParty(send) {
     byId('watch-count').textContent = 'Зрителей · ' + watching
     byId('watch-link').hidden = !host
     byId('watch-link').onclick = async () => {
-      const url = new URL(state.pilotEntry || '/', location.origin)
+      const url = new URL(state.pilotEntry || '/', shareOrigin(state))
       url.hash = 'watch=' + state.id + '/' + watchKey
       try {
         await navigator.clipboard.writeText(url.href)
@@ -146,6 +146,9 @@ export function spectate(games, key) {
   const launch = byId('launch')
   byId('entry').after(launch)
   launch.hidden = false
+  const back = launch.querySelector('[data-lobby]')
+  back.textContent = '← На главную'
+  back.onclick = () => location.assign('/')
   byId('arcade-board').inert = true
   launch.querySelector('.room-chat').hidden = true
   byId('launch-label').textContent = 'Режим зрителя'
@@ -163,6 +166,7 @@ export function spectate(games, key) {
     if (state.hidden) status.push('Скрытые позиции · Действий: ' + state.moves)
     if (state.finished) status.push(labels[state.result])
     byId('launch-description').textContent = status.join(' · ')
+    byId('match-players').textContent = state.members?.map(m => m.name).join(' · ') || ''
     showArcade(state, 'host', false, {})
   }
 }

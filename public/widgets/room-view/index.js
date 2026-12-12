@@ -54,15 +54,13 @@ function memberRow(member, role, me, { canInvite = false } = {}) {
   row.dataset.status = statusClass(member) || 'online'
   const title = empty
     ? 'Открытый слот'
-    : (member.id === me.id ? 'Вы' : (isHost ? 'Ведущий' : 'Друг'))
+    : member.name
   let metaText
   let metaClass = 'slot-meta'
   if (empty) {
     metaText = 'Пригласить друга'
-  } else if (isHost && member.id === me.id) {
-    metaText = 'Ведущий · ' + statusText(member)
   } else {
-    metaText = statusText(member)
+    metaText = (member.id === me.id ? 'Вы · ' : '') + (isHost ? 'Ведущий · ' : '') + statusText(member)
     metaClass += ' member-status ' + statusClass(member)
   }
   const avatar = empty
@@ -87,8 +85,8 @@ function memberRow(member, role, me, { canInvite = false } = {}) {
   return row
 }
 
-function eventLabel(entry, games) {
-  const label = entry.role === 'host' ? 'Ведущий' : 'Друг'
+function eventLabel(entry, games, members) {
+  const label = members.find(m => m.role === entry.role)?.name || (entry.role === 'host' ? 'Ведущий' : 'Друг')
   const detail = entry.detail || {}
   switch (entry.name) {
     case 'connect': return label + ' подключился'
@@ -156,7 +154,7 @@ function syncMembers(state, me, opts) {
     const member = state.members.find(m => m.role === role)
     return [
       role,
-      member?.id || '',
+      member?.id || '', member?.name || '',
       member ? statusText(member) : 'Пригласить друга',
       member ? statusClass(member) : '',
       opts.canInvite && !member ? '1' : '0',
@@ -178,7 +176,7 @@ function syncMembers(state, me, opts) {
   }
 }
 
-function syncEvents(log, games) {
+function syncEvents(log, games, members) {
   const list = byId('events')
   const stamp = log.map(entry => entry.n).join(',')
   if (list.dataset.sync === stamp) return
@@ -186,7 +184,7 @@ function syncEvents(log, games) {
   list.replaceChildren(...log.slice().reverse().map(entry => {
     const item = el('li', 'event')
     const time = new Date(entry.at).toLocaleTimeString('ru-RU')
-    item.append(el('span', 'muted', time + ' · ' + entry.n), el('span', '', eventLabel(entry, games)))
+    item.append(el('span', 'muted', time + ' · ' + entry.n), el('span', '', eventLabel(entry, games, members)))
     return item
   }))
 }
@@ -288,7 +286,18 @@ export function renderRoom(ctx) {
       requestAnimationFrame(() => launch.scrollIntoView({ block: 'start' }))
     }
   }
-  showArcade(state, me.role, connected, boardInputs(sendBoard))
+  const away = state.members.find(m => !m.connected)
+  const waiting = state.launch && !state.round.finished && away
+  byId('to-game').hidden = !state.launch
+  byId('match-players').textContent = state.members.map(m =>
+    m.name + (m.id === me.id ? ' (вы)' : '')).join('  ·  ')
+  byId('recovery').hidden = connected && !waiting
+  byId('return-play').hidden = connected
+  byId('recovery-text').textContent = connected && waiting
+    ? 'Пауза. Ждём возвращения игрока ' + away.name
+    : paused ? 'Связь отключена. Ваше место сохранено.' : 'Восстанавливаем соединение…'
+  byId('return-play').textContent = state.launch && !state.round.finished ? 'Вернуться в игру' : 'Вернуться в лобби'
+  showArcade(state, me.role, connected && !away && state.round?.pausedAt == null, boardInputs(sendBoard))
 
   if (state.launch) {
     const game = games.find(item => item.id === state.launch.gameId)
@@ -309,5 +318,5 @@ export function renderRoom(ctx) {
   byId('demo-controls').hidden = !state.demo
   byId('pause').textContent = paused ? 'Восстановить связь' : 'Имитировать потерю связи'
   byId('replay').disabled = !connected || pending || !lastStart
-  syncEvents(state.log, games)
+  syncEvents(state.log, games, state.members)
 }

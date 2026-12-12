@@ -43,8 +43,14 @@ export function roomUrl(session, path = '/') {
   return url.href
 }
 
+export function shareOrigin(state) {
+  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
+  return local && location.protocol === 'http:' && !state?.pilotEntry && state?.lanOrigin
+    ? state.lanOrigin : location.origin
+}
+
 export function inviteUrl(session, state) {
-  return roomUrl(session, state?.pilotEntry ?? '/')
+  return roomUrl(session, new URL(state?.pilotEntry ?? '/', shareOrigin(state)))
 }
 
 export function loadSession(roomId) {

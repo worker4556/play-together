@@ -53,7 +53,7 @@ function renderChat() {
       const line = document.createElement('p')
       const author = document.createElement('strong')
       const own = state.members.find(member => member.id === session.memberId)?.role === message.role
-      author.textContent = own ? 'Вы' : 'Друг'
+      author.textContent = state.members.find(m => m.role === message.role)?.name || (own ? 'Вы' : 'Друг')
       line.append(author, ' · ', message.text)
       return line
     }))
@@ -115,6 +115,32 @@ function redraw() {
   })
 }
 
+function focusGame() {
+  const section = byId('launch')
+  section.scrollIntoView({ block: 'start' })
+  section.querySelector('canvas[tabindex]')?.focus({ preventScroll: true })
+}
+
+byId('to-game').onclick = focusGame
+for (const back of document.querySelectorAll('[data-lobby]')) {
+  back.onclick = () => byId('room').scrollIntoView({ block: 'start' })
+}
+
+const reports = byId('reports')
+const frame = reports.querySelector('iframe')
+byId('close-report').onclick = () => reports.close()
+reports.onclose = () => frame.removeAttribute('src')
+for (const link of document.querySelectorAll('a[target="_blank"]')) {
+  if (!['/analytics', '/leaderboard'].includes(link.pathname)) continue
+  link.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    if (!session) return location.assign(link.href)
+    frame.src = link.href
+    reports.showModal()
+  })
+}
+
 function connect() {
   const connection = new EventSource(roomPath(session, 'events') + '&frames=1')
   connection.addEventListener('frame', event => {
@@ -147,6 +173,7 @@ function connect() {
   connection.onmessage = event => {
     const snapshot = JSON.parse(event.data)
     if (connection !== stream || (state && snapshot.version < state.version)) return
+    const returning = !connected && state && state.launch?.id === snapshot.launch?.id
     if (!connected && state) rejoined = true
     connected = true
     byId('pause').disabled = false
@@ -162,6 +189,7 @@ function connect() {
       recoveringAt = undefined
     }
     redraw()
+    if (returning && state.launch && !state.round.finished) requestAnimationFrame(focusGame)
   }
   connection.onerror = () => {
     if (connection !== stream) return
@@ -184,6 +212,8 @@ function connect() {
   const ping = () => fetch(roomPath(session, 'pulse'), {
     method: 'POST',
     signal: AbortSignal.timeout(1500),
+  }).then(response => {
+    if (response.status === 409 && stream === connection && connected && !paused) reconnect()
   }).catch(() => {})
   pulse = setInterval(ping, 1000)
 }
@@ -262,6 +292,8 @@ function syncHeader(inRoom) {
 }
 
 function showRoom() {
+  sessionStorage.setItem('last-room', session.roomId)
+  byId('last-room').hidden = true
   byId('entry').hidden = true
   byId('room').hidden = false
   byId('invite').disabled = true
@@ -285,8 +317,14 @@ byId('reset-search').onclick = () => {
 byId('lobby-search').oninput = () => { if (state) redraw() }
 byId('invite').onclick = async () => {
   const button = byId('invite')
+  const url = new URL(inviteUrl(session, state))
+  byId('invite-fallback').hidden = false
+  byId('share-tip').textContent = state.lanOrigin === url.origin
+    ? 'Откройте ссылку в той же сети Wi-Fi.'
+    : ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+      ? 'Ссылка работает только на этом компьютере.' : ''
   try {
-    await navigator.clipboard.writeText(inviteUrl(session, state))
+    await navigator.clipboard.writeText(url.href)
     button.textContent = 'Ссылка скопирована'
     setTimeout(() => { button.textContent = 'Пригласить' }, 1600)
   } catch {
@@ -307,6 +345,7 @@ byId('side-choice').onchange = event => sendCommand({ type: 'sideChoice', value:
 byId('symbol-choice').onchange = event => sendCommand({ type: 'symbolChoice', value: event.target.value })
 byId('next').onclick = () => sendCommand({ type: 'next' })
 
+byId('return-play').onclick = reconnect
 byId('reconnect').onclick = reconnect
 byId('replay').onclick = () => sendCommand(lastStart, true)
 byId('pause').onclick = () => {
@@ -327,6 +366,19 @@ byId('pause').onclick = () => {
   redraw()
 }
 
+window.addEventListener('offline', () => {
+  if (!session || paused || !stream) return
+  stream.close()
+  stream = undefined
+  clearInterval(pulse)
+  music.disconnect()
+  voice.disconnect()
+  connected = false
+  byId('pause').disabled = true
+  byId('reconnect').hidden = false
+  setConnection('Соединение потеряно')
+  if (state) redraw()
+})
 window.addEventListener('online', () => {
   if (session && !paused && !connected) reconnect()
 })
@@ -348,6 +400,11 @@ try {
     showRoom()
   } else {
     syncHeader(false)
+    const last = sessionStorage.getItem('last-room')
+    if (!inviteRoom && loadSession(last)) {
+      byId('last-room').href = roomUrl({ roomId: last })
+      byId('last-room').hidden = false
+    }
     if (inviteRoom) {
       byId('entry-title').textContent = 'Друг зовёт играть'
       byId('entry-text').textContent = 'Войдите по приглашению. Когда оба будете готовы, ведущий запустит игру.'

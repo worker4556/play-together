@@ -46,7 +46,43 @@ const arts = {
     '<path d="M12 4.5v15M4.5 12h15" stroke="currentColor" stroke-width="1.5"/>',
 }
 
+const coverImages = {
+  slash: '/app/covers/slash.jpg',
+  pulse: '/app/covers/pulse.png',
+  flight: '/app/covers/flight.png',
+  chess: '/app/covers/chess.png',
+  checkers: '/app/covers/checkers.png',
+  'tic-tac-toe': '/app/covers/tic-tac-toe.png',
+  backgammon: '/app/covers/backgammon.png',
+  uno: '/app/covers/uno.png',
+  'sea-battle': '/app/covers/sea-battle.png',
+  carcassonne: '/app/covers/carcassonne.png',
+  pyramid: '/app/covers/pyramid.jpg',
+  amerikanka: '/app/covers/amerikanka.png',
+  pool: '/app/covers/pool.png',
+  nineball: '/app/covers/nineball.png',
+  'double-klondike': '/app/covers/double-klondike.jpg',
+  'spider-duel': '/app/covers/spider-duel.png',
+  durak: '/app/covers/durak.png',
+  war: '/app/covers/war.png',
+  'crazy-eights': '/app/covers/crazy-eights.png',
+  gin: '/app/covers/gin.png',
+  blackjack: '/app/covers/blackjack.png',
+  'air-hockey': '/app/covers/air-hockey.jpg',
+  'ping-pong': '/app/covers/ping-pong.png',
+}
+
 export function gameCoverIcon(gameId, size = 40) {
+  const imageSrc = coverImages[gameId]
+  if (imageSrc) {
+    const img = document.createElement('img')
+    img.className = 'game-cover-image'
+    img.src = imageSrc
+    img.alt = ''
+    img.decoding = 'async'
+    img.draggable = false
+    return img
+  }
   const paths = arts[gameId] || arts.pulse
   return wrapIcon(svg(paths, size), 'game-art')
 }

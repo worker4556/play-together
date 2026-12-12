@@ -15,6 +15,16 @@ import {
 } from '/shared/api/index.js'
 import { renderRoom } from '/widgets/room-view/index.js'
 import { iconSearch } from '/shared/ui/icons.js'
+import { bindMenu } from '/shared/ui/menu.js'
+
+const sideMenu = bindMenu({
+  root: byId('side-choice-menu'),
+  onChange: value => sendCommand({ type: 'sideChoice', value }),
+})
+const symbolMenu = bindMenu({
+  root: byId('symbol-choice-menu'),
+  onChange: value => sendCommand({ type: 'symbolChoice', value }),
+})
 
 byId('search-icon')?.append(iconSearch(20))
 
@@ -84,6 +94,8 @@ function redraw() {
     pending,
     paused,
     lastStart,
+    sideMenu,
+    symbolMenu,
     onSelect: gameId => sendCommand({ type: 'select', gameId }),
     sendBoard: (type, payload) => {
       if (!connected || !state.round || state.round.finished) return
@@ -100,7 +112,7 @@ function redraw() {
 function connect() {
   const connection = new EventSource(roomPath(session, 'events'))
   stream = connection
-  setConnection('Подключаемся…')
+    setConnection('Подключение…')
   connection.onmessage = event => {
     const snapshot = JSON.parse(event.data)
     if (connection !== stream || (state && snapshot.version < state.version)) return
@@ -121,10 +133,10 @@ function connect() {
     connected = false
     if (connection.readyState === EventSource.CLOSED) {
       clearInterval(pulse)
-      setConnection('Комната недоступна')
+      setConnection('Нет комнаты')
       setNotice('Комната недоступна. Откройте главную страницу и создайте новую.')
     } else {
-      setConnection('Соединение потеряно')
+      setConnection('Нет связи')
       setNotice('Связь прервалась. Подключаемся снова…')
     }
     if (state) redraw()
@@ -180,8 +192,8 @@ async function sendCommand(body, replay = false) {
       byId('start').disabled = !connected || !(
         state?.members?.length === 2 && state.members.every(m => m.connected && m.ready)
       )
-      byId('side-choice').disabled = !connected
-      byId('symbol-choice').disabled = !connected
+      sideMenu.setDisabled(!connected)
+      symbolMenu.setDisabled(!connected)
       byId('next').disabled = !connected
       byId('replay').disabled = !connected || !lastStart
     } else {
@@ -255,8 +267,6 @@ byId('ready').onclick = () => sendCommand({
 byId('start').onclick = () => sendCommand({ type: 'start' })
 byId('feedback-easy').onclick = () => submitFeedback('easy')
 byId('feedback-difficult').onclick = () => submitFeedback('difficult')
-byId('side-choice').onchange = event => sendCommand({ type: 'sideChoice', value: event.target.value })
-byId('symbol-choice').onchange = event => sendCommand({ type: 'symbolChoice', value: event.target.value })
 byId('next').onclick = () => sendCommand({ type: 'next' })
 byId('replay').onclick = () => sendCommand(lastStart, true)
 byId('pause').onclick = () => {
@@ -270,7 +280,7 @@ byId('pause').onclick = () => {
     stream.close()
     stream = undefined
     clearInterval(pulse)
-    setConnection('Соединение потеряно')
+    setConnection('Нет связи')
   }
   redraw()
 }

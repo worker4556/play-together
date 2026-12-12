@@ -8,25 +8,73 @@
   <script type="module" src="/pages/leaderboard/index.js"></script>
 </head>
 <body>
-  <main class="leaderboard-page">
-    <a href="/">Играем вместе</a>
-    <h1>Таблица лидеров</h1>
-    <p>Победа — 3 очка, ничья — 1, поражение — 0. В командных играх каждый получает 3 очка за выполнение общей цели.</p>
-    <label>Зачёт <select id="leaderboard-game"><option value="">Общий, по всем играм</option></select></label>
-    <p id="leaderboard-status" role="status"></p>
-    <div class="leaderboard-scroll">
-      <table>
-        <caption>Рейтинг игроков</caption>
-        <thead><tr><th>Место</th><th>Игрок</th><th>Очки</th><th>Партий</th><th>Побед</th><th>Ничьих</th><th>Поражений</th></tr></thead>
-        <tbody id="leaderboard-players"></tbody>
-      </table>
+  <header class="site-header">
+    <div class="header-left">
+      <a href="/" class="brand" aria-label="Играем вместе">
+        <img class="brand-logo" src="/app/brand-mark.png" width="32" height="32" alt="">
+        <span class="brand-name">Играем вместе</span>
+      </a>
     </div>
-    <div class="leaderboard-scroll">
-      <table>
-        <caption>Последние сессии</caption>
-        <thead><tr><th>Начало</th><th>Игра</th><th>Игроки</th><th>Результат</th></tr></thead>
-        <tbody id="leaderboard-sessions"></tbody>
-      </table>
+    <div class="header-actions">
+      <a class="ghost" href="/">В лобби</a>
+    </div>
+  </header>
+
+  <main class="leaderboard-page">
+    <section class="page-hero">
+      <h1>Таблица лидеров</h1>
+      <p class="lede">Очки за партию: победа 3, ничья 1, поражение 0. В командных режимах оба получают 3, если цель выполнена.</p>
+    </section>
+
+    <div class="panel leaderboard-panel">
+      <div class="choice-row leaderboard-filter">
+        <span>Игра</span>
+        <div class="menu" id="leaderboard-menu">
+          <button type="button" class="menu-trigger" aria-haspopup="listbox" aria-expanded="false">
+            <span>Все игры</span>
+          </button>
+          <ul class="menu-list" role="listbox" hidden></ul>
+          <input type="hidden" id="leaderboard-game" value="">
+        </div>
+      </div>
+      <div id="leaderboard-status" class="leaderboard-status" role="status"></div>
+
+      <div class="leaderboard-block">
+        <h2>Рейтинг игроков</h2>
+        <div class="leaderboard-scroll">
+          <table class="leaderboard-table">
+            <thead>
+              <tr>
+                <th>Место</th>
+                <th>Игрок</th>
+                <th class="num">Очки</th>
+                <th class="num">Партий</th>
+                <th class="num">Побед</th>
+                <th class="num">Ничьих</th>
+                <th class="num">Поражений</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-players"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="leaderboard-block">
+        <h2>Последние сессии</h2>
+        <div class="leaderboard-scroll">
+          <table class="leaderboard-table">
+            <thead>
+              <tr>
+                <th>Начало</th>
+                <th>Игра</th>
+                <th>Игроки</th>
+                <th>Результат</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-sessions"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </main>
 </body>

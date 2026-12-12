@@ -11,11 +11,7 @@
   <header class="site-header">
     <div class="header-left">
       <a href="/" class="brand" aria-label="Играем вместе">
-        <svg class="brand-logo" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-          <rect x="2" y="8" width="24" height="13" rx="6.5" fill="#FFCC00"/>
-          <circle cx="9.5" cy="14.5" r="3.75" fill="#3B82F6"/>
-          <circle cx="18.75" cy="14.5" r="3" fill="#EF4444"/>
-        </svg>
+        <img class="brand-logo" src="/app/brand-mark.png" width="32" height="32" alt="">
         <span class="brand-name">Играем вместе</span>
       </a>
       <label class="search" aria-label="Поиск игры" hidden>
@@ -26,7 +22,7 @@
     <div class="header-actions">
       <span id="connection" aria-live="polite" hidden></span>
       <a class="ghost" href="/analytics" target="_blank" rel="noopener">Аналитика</a>
-      <a class="ghost" href="/leaderboard" target="_blank" rel="noopener">Таблица лидеров ↗</a>
+      <a class="ghost" href="/leaderboard" target="_blank" rel="noopener">Рейтинг ↗</a>
     </div>
   </header>
 
@@ -72,10 +68,20 @@
           </div>
         </div>
         <div class="lobby-foot">
-          <p class="muted" id="entry-meta">Оба должны быть готовы перед стартом</p>
-          <button id="enter" class="primary" disabled>Создать комнату</button>
-          <a class="secondary leaderboard-link" href="/leaderboard" target="_blank" rel="noopener">Посмотреть общий зачёт ↗</a>
-          <label>Имя в рейтинге <input id="leaderboard-name" maxlength="24" autocomplete="nickname" placeholder="По желанию"></label>
+          <label class="entry-name" for="leaderboard-name">
+            <span class="entry-name-head">
+              <span>Имя в рейтинге</span>
+              <span class="entry-name-opt">*необязательно</span>
+            </span>
+            <input id="leaderboard-name" maxlength="24" autocomplete="nickname" placeholder="Например, Алекс">
+          </label>
+          <div class="lobby-foot-bar">
+            <p class="muted" id="entry-meta">Оба должны быть готовы перед стартом</p>
+            <div class="lobby-actions">
+              <button id="enter" class="primary" disabled>Создать комнату</button>
+              <a class="secondary leaderboard-link" href="/leaderboard" target="_blank" rel="noopener">Общий зачёт ↗</a>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -106,10 +112,12 @@
         <ul id="members" class="lobby-slots" aria-live="polite"></ul>
 
         <div class="lobby-foot">
-          <p id="hint" class="muted" aria-live="polite"></p>
-          <div class="lobby-actions">
-            <button id="ready" class="secondary">Готов</button>
-            <button id="start" class="primary" hidden>Начать вместе</button>
+          <div class="lobby-foot-bar">
+            <p id="hint" class="muted" aria-live="polite"></p>
+            <div class="lobby-actions">
+              <button id="ready" class="secondary">Готов</button>
+              <button id="start" class="primary" hidden>Начать вместе</button>
+            </div>
           </div>
         </div>
       </div>
@@ -121,20 +129,34 @@
             <p class="muted" id="catalog-hint"></p>
           </div>
           <div id="catalog" class="catalog"></div>
-          <label id="side-choice-wrap" class="choice-row" hidden>Цвет ведущего
-            <select id="side-choice">
-              <option value="host-white">Белые</option>
-              <option value="host-black">Чёрные</option>
-              <option value="random" selected>Случайно</option>
-            </select>
-          </label>
-          <label id="symbol-choice-wrap" class="choice-row" hidden>Символ ведущего
-            <select id="symbol-choice">
-              <option value="host-x">Крестик X</option>
-              <option value="host-o">Нолик O</option>
-              <option value="random" selected>Случайно</option>
-            </select>
-          </label>
+          <div id="side-choice-wrap" class="choice-row" hidden>
+            <span>Цвет ведущего</span>
+            <div class="menu" id="side-choice-menu">
+              <button type="button" class="menu-trigger" id="side-choice-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span>Случайно</span>
+              </button>
+              <ul class="menu-list" hidden>
+                <li data-value="host-white">Белые</li>
+                <li data-value="host-black">Чёрные</li>
+                <li data-value="random" aria-selected="true">Случайно</li>
+              </ul>
+              <input type="hidden" id="side-choice" value="random">
+            </div>
+          </div>
+          <div id="symbol-choice-wrap" class="choice-row" hidden>
+            <span>Символ ведущего</span>
+            <div class="menu" id="symbol-choice-menu">
+              <button type="button" class="menu-trigger" id="symbol-choice-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span>Случайно</span>
+              </button>
+              <ul class="menu-list" hidden>
+                <li data-value="host-x">Крестик X</li>
+                <li data-value="host-o">Нолик O</li>
+                <li data-value="random" aria-selected="true">Случайно</li>
+              </ul>
+              <input type="hidden" id="symbol-choice" value="random">
+            </div>
+          </div>
         </div>
 
         <section id="launch" class="launch" hidden>

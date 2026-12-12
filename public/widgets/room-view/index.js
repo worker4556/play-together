@@ -219,14 +219,14 @@ export function renderRoom(ctx) {
   })
 
   byId('side-choice-wrap').hidden = !['chess', 'checkers', 'backgammon'].includes(state.gameId) || !!state.launch
-  byId('side-choice').value = state.sideChoice || 'random'
-  byId('side-choice').disabled = !host || !connected || pending
   byId('symbol-choice-wrap').hidden = state.gameId !== 'tic-tac-toe' || !!state.launch
-  byId('symbol-choice').value = state.symbolChoice || 'random'
-  byId('symbol-choice').disabled = !host || !connected || pending
+  ctx.sideMenu?.setValue(state.sideChoice || 'random')
+  ctx.sideMenu?.setDisabled(!host || !connected || pending)
+  ctx.symbolMenu?.setValue(state.symbolChoice || 'random')
+  ctx.symbolMenu?.setDisabled(!host || !connected || pending)
 
   byId('game-selection').hidden = !!state.launch
-  byId('catalog-hint').textContent = chooser ? 'Сейчас ваш ход выбрать игру.' : 'Следующую игру выбирает напарник.'
+  byId('catalog-hint').textContent = chooser ? 'Ваш ход — выберите игру.' : 'Игру выбирает напарник.'
   byId('hint').textContent = nextStep(state, connected, host, chooser, bothReady)
   byId('invite').hidden = !host
   byId('invite').disabled = !connected

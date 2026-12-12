@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="44" viewBox="0 0 192 44">
+  <rect width="192" height="44" rx="13" fill="#ffda59"/>
+  <text x="18" y="28" font-size="16" font-family="Arial, Helvetica, sans-serif" font-weight="bold" fill="#191634">Быстрый запуск</text>
+  <path d="M160 22h14m-6-6 6 6-6 6" fill="none" stroke="#191634" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

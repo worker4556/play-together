@@ -352,7 +352,8 @@ function paintCards() {
   if (game.total !== undefined) line((game.dealer === player ? 'Вы — дилер' : 'Вы — игрок') + ' · Очки: ' + game.total, [])
   if (game.ownCount !== undefined) line('Ваши карты · ' + game.ownCount, [])
   if (game.layout) {
-    line('Общие стопки · ' + game.layout.foundations.map((n,i) => cardSuits[i] + ' ' + n + '/26').join(' · '), [])
+    if (game.layout.foundations) line('Общие стопки · ' + game.layout.foundations.map((n,i) => cardSuits[i] + ' ' + n + '/26').join(' · '), [])
+    else line(`Собрано рядов · Вы: ${current.scores[player]}/8 · Друг: ${current.scores[player === 'host' ? 'guest' : 'host']}/8`, [])
     if (game.layout.waste !== undefined) line('Верх запаса · ', [game.layout.waste])
     game.layout.columns.forEach((column, i) => line('Столбец ' + (i + 1) + ' · ', column))
   }
@@ -368,7 +369,7 @@ function paintCards() {
   })
   board.append(controls)
   byId('arcade-wave').textContent = current.finished ? 'Партия завершена' : game.actions.length ? 'Доступные действия' : 'Ждём друга'
-  byId('arcade-clock').textContent = `Карт у друга: ${game.opponentCount} · В колоде: ${game.stockCount}`
+  byId('arcade-clock').textContent = current.kind === 'spider-duel' ? `В запасе: ${game.stockCount}` : `Карт у друга: ${game.opponentCount} · В колоде: ${game.stockCount}`
   byId('arcade-result').textContent = game.winner ? (game.winner === player ? 'Вы победили' : 'Друг победил') : 'Ничья'
 }
 

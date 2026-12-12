@@ -555,7 +555,6 @@ h2 {
   text-decoration: none;
   cursor: pointer;
   outline: none;
-  transition: background .15s ease;
 }
 .game:hover:not(:disabled) {
   background: #25252c;
@@ -568,7 +567,14 @@ h2 {
   background: #1c1c22;
   box-shadow: none;
 }
-.game:disabled { opacity: .5; cursor: default; }
+.game:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.game.is-locked,
+.game.is-locked:disabled {
+  opacity: .5;
+}
 .game-cover {
   display: grid;
   place-items: center;
@@ -620,7 +626,8 @@ h2 {
   line-height: 18px;
   color: var(--mute);
 }
-.selected {
+.game.is-selected::after {
+  content: 'Выбрана';
   position: absolute;
   top: 10px;
   right: 10px;
@@ -630,13 +637,14 @@ h2 {
   display: inline-flex;
   align-items: center;
   border-radius: var(--pill);
-  background: var(--purple);
+  background: #3f3f46;
   color: #fff;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: .04em;
   text-transform: uppercase;
   line-height: 1;
+  pointer-events: none;
 }
 
 .choice-row {
@@ -1135,3 +1143,16 @@ body.crm .site-header {
 @media (prefers-reduced-motion: reduce) {
   .primary, .secondary, .game, .header-cta { transition: none; }
 }
+.room-chat { margin-block: 1rem; }
+.room-chat-log { max-height: 12rem; overflow-y: auto; overflow-wrap: anywhere; }
+.room-chat-log p { margin: .4rem 0; white-space: pre-wrap; }
+.room-chat-form { display: flex; flex-wrap: wrap; gap: .5rem; }
+.room-chat-form input { flex: 1 1 12rem; min-width: 0; padding: .6rem; font: inherit; }
+#room-chat-status:empty { display: none; }
+.leaderboard-page { max-width: 70rem; margin: auto; padding: 2rem 1rem; }
+.leaderboard-scroll { overflow-x: auto; margin-block: 1.5rem; }
+.leaderboard-page table { width: 100%; border-collapse: collapse; }
+.leaderboard-page caption { text-align: left; font-weight: 700; padding-block: .5rem; }
+.leaderboard-page th, .leaderboard-page td { text-align: left; padding: .6rem; border-bottom: 1px solid #ccc; }
+.leaderboard-link { display: inline-flex; align-items: center; text-decoration: none; }
+.leaderboard-link[hidden] { display: none; }

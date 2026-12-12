@@ -2,12 +2,16 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { performance } from 'node:perf_hooks'
+import { createLeaderboard, playerProfile } from './leaderboard.mjs'
+import { aimTableSport } from './table-sports.mjs'
 import { playCards } from './cards.mjs'
 import { shoot } from './billiards.mjs'
 import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, recordRoomEvent } from './analytics.mjs'
 import { advanceRound, createRound, pauseRound, resumeRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, playSeaBattleAction, playCarcassonneAction, roundSnapshot } from './arcade.mjs'
 
 const assets = new Map([
+  ['/leaderboard', ['text/html', 'public/pages/leaderboard/index.html']],
+  ['/pages/leaderboard/index.js', ['text/javascript', 'public/pages/leaderboard/index.js']],
   // FSD frontend
   ['/', ['text/html', 'public/pages/room/index.html']],
   ['/pages/room/index.js', ['text/javascript', 'public/pages/room/index.js']],
@@ -48,11 +52,18 @@ const assets = new Map([
   ['/tic-tac-toe/game.js', ['text/javascript', 'tic-tac-toe/game.js']],
   ['/tic-tac-toe/styles.css', ['text/css', 'tic-tac-toe/styles.css']],
   ['/catalog.json', ['application/json', 'catalog.json']],
-].map(([url, [mime, file]]) => [url, [mime, readFileSync(new URL(file, import.meta.url))]]))
-const catalog = JSON.parse(assets.get('/catalog.json')[1])
+].map(([url, [mime, file]]) => {
+  const pathUrl = new URL(file, import.meta.url)
+  return [url, { mime, pathUrl, cached: readFileSync(pathUrl) }]
+}))
+const demo = process.argv.includes('--demo')
+function assetBody(entry) {
+  return demo ? readFileSync(entry.pathUrl) : entry.cached
+}
+const catalog = JSON.parse(assetBody(assets.get('/catalog.json')).toString('utf8'))
 const games = new Map(catalog.filter(game => !game.externalUrl).map(game => [game.id, game]))
 const rooms = new Map()
-const demo = process.argv.includes('--demo')
+const leaderboard = createLeaderboard(process.env.LEADERBOARD_FILE ?? 'leaderboard.ndjson')
 const pilotKey = process.env.PILOT_KEY
 if (pilotKey && !/^[A-Za-z0-9_-]{32,}$/.test(pilotKey)) throw new Error('PILOT_KEY must be a URL-safe random key.')
 const pilotEntry = pilotKey ? '/team/' + pilotKey : null
@@ -72,12 +83,13 @@ function json(res, status, value) {
   res.end(JSON.stringify(value))
 }
 
-async function readJson(req) {
+async function readJson(req, allowEmpty = false) {
   let data = ''
   for await (const chunk of req) {
     data += chunk
     if (data.length > 8192) throw new RequestError(413, 'Команда слишком велика.')
   }
+  if (allowEmpty && !data.trim()) return {}
   try {
     const parsed = JSON.parse(data)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
@@ -87,6 +99,7 @@ async function readJson(req) {
 
 function makeRoom() {
   return {
+    chat: [],
     id: randomUUID(), gameId: null, chooser: 'host', members: new Map(),
     sideChoice: 'random',
     symbolChoice: 'random',
@@ -95,15 +108,16 @@ function makeRoom() {
   }
 }
 
-function addMember(room, role) {
+function addMember(room, role, identity) {
   const id = randomUUID()
   const token = randomUUID()
-  room.members.set(token, { id, token, role, ready: false, stream: null, lostAt: null })
+  room.members.set(token, { id, token, role, profile: playerProfile(identity), ready: false, stream: null, lostAt: null })
   return { roomId: room.id, token, memberId: id }
 }
 
 function publicState(room, viewer) {
   return {
+    chat: room.chat,
     id: room.id, version: room.version, selection: room.selection, gameId: room.gameId, chooser: room.chooser,
     members: [...room.members.values()].map(({ id, role, ready, stream }) => ({
       id, role, ready, connected: !!stream,
@@ -124,6 +138,8 @@ function broadcast(room) {
 }
 
 function event(room, name, member, detail) {
+  if (name === 'start') leaderboard.start(room)
+  if (name === 'finish') leaderboard.finish(room)
   recordRoomEvent(room, name, member?.role, detail, performance.now())
   room.log.push({ n: room.version, at: new Date().toISOString(), name, role: member?.role, detail })
   if (room.log.length > 100) room.log.shift()
@@ -141,7 +157,7 @@ function updateBoard(room, now) {
 
 function scheduleRound(room, round) {
   if (!Number.isFinite(round.waveEndsAt)) return
-  if (round.finished || round.pausedAt !== null) return
+  if (round.finished || round.pausedAt != null) return
   room.roundTimer = setTimeout(() => {
     if (room.round !== round) return
     updateBoard(room, Date.now())
@@ -188,6 +204,24 @@ function connect(room, member, res) {
 }
 
 function apply(room, member, data) {
+  if (data.type === 'chat') {
+    if (!room.launch) throw new RequestError(409, 'Чат доступен после начала игры.')
+    const text = typeof data.text === 'string' ? data.text.trim() : ''
+    if (!text || text.length > 300) throw new RequestError(400, 'Введите сообщение от 1 до 300 символов.')
+    const now = Date.now()
+    if (now - (member.lastChatAt ?? 0) < 750) throw new RequestError(429, 'Подождите немного перед отправкой.')
+    member.lastChatAt = now
+    room.chat.push({ id: randomUUID(), role: member.role, text, at: now })
+    if (room.chat.length > 50) room.chat.shift()
+    broadcast(room)
+    return
+  }
+  if (data.type === 'tableSport') {
+    const accepted = !!member.stream && !!room.round && room.launch.id === data.launchId &&
+      aimTableSport(room.round, member.role, data.x, data.y)
+    if (accepted) recordPlay(room, member.role)
+    return { accepted }
+  }
   if (data.type === 'cards') {
     const round = room.round
     const accepted = !!round?.cards && room.launch.id === data.launchId &&
@@ -454,11 +488,17 @@ const server = createServer(async (req, res) => {
       res.writeHead(308, { Location: '/tic-tac-toe/' })
       return res.end()
     }
+    if (method === 'GET' && path === '/api/leaderboard') {
+      const game = url.searchParams.get('game')
+      if (game && !games.has(game)) throw new RequestError(400, 'Неизвестная игра.')
+      return json(res, 200, leaderboard.snapshot(catalog, game))
+    }
     if (method === 'POST' && path === '/api/rooms') {
+      const identity = await readJson(req, true)
       if (pilotEntry && rooms.size >= 100) throw new RequestError(429, 'Пилот достиг лимита комнат.')
       const room = makeRoom()
       rooms.set(room.id, room)
-      return json(res, 201, addMember(room, 'host'))
+      return json(res, 201, addMember(room, 'host', identity))
     }
     const route = path.match(/^\/api\/rooms\/([a-f0-9-]{36})\/(join|events|pulse|command)$/)
     if (route) {
@@ -466,8 +506,9 @@ const server = createServer(async (req, res) => {
       const room = rooms.get(id)
       if (!room) throw new RequestError(404, 'Комната закрыта или сервер был перезапущен.')
       if (action === 'join' && method === 'POST') {
+        const identity = await readJson(req, true)
         if (room.members.size === 2) throw new RequestError(409, 'В этой комнате уже два игрока.')
-        return json(res, 201, addMember(room, 'guest'))
+        return json(res, 201, addMember(room, 'guest', identity))
       }
       const member = room.members.get(url.searchParams.get('token'))
       if (!member) throw new RequestError(403, 'Гостевой доступ к комнате недействителен.')
@@ -496,13 +537,15 @@ const server = createServer(async (req, res) => {
       }
     }
     if ((method === 'GET' || method === 'HEAD') && assets.has(path)) {
-      const [mime, data] = assets.get(path)
-      const type = mime.startsWith('text/') || mime.includes('javascript') || mime.includes('json')
-        ? mime + '; charset=utf-8'
-        : mime
+      const entry = assets.get(path)
+      const data = assetBody(entry)
+      const type = entry.mime.startsWith('text/') || entry.mime.includes('javascript') || entry.mime.includes('json')
+        ? entry.mime + '; charset=utf-8'
+        : entry.mime
       res.writeHead(200, {
         'Content-Type': type,
         'Content-Length': data.byteLength,
+        'Cache-Control': 'no-store',
       })
       return res.end(method === 'HEAD' ? undefined : data)
     }

@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto'
 
-export const cardKinds = ['double-klondike', 'durak', 'war', 'crazy-eights', 'gin', 'blackjack']
+export const cardKinds = ['double-klondike', 'spider-duel', 'durak', 'war', 'crazy-eights', 'gin', 'blackjack']
 const roles = ['host', 'guest']
 const other = role => role === 'host' ? 'guest' : 'host'
 const rank = card => card % 13 + 1
@@ -25,11 +25,58 @@ export function createCards(kind) {
   const size = { durak: 6, war: 26, 'crazy-eights': 5, gin: 10, blackjack: 2 }[kind] || 0
   const hands = Object.fromEntries(roles.map(role => [role, stock.splice(0, size)]))
   const discard = kind === 'gin' || kind === 'crazy-eights' ? [stock.pop()] : []
+  const spider = kind === 'spider-duel' ? spiderLayout() : null
   return {
     kind, stock, hands, discard, turn: 'host', phase: 'draw', scores: { host: 0, guest: 0 }, finished: false,
     trump: kind === 'durak' ? suit(stock[0]) : null, chosenSuit: discard.length ? suit(discard[0]) : null,
     pairs: [], attacker: 'host', pot: [], shown: [], ready: [], dealer: kind === 'blackjack' ? 'guest' : undefined,
     ...(kind === 'double-klondike' ? { layouts: { host: klondike(), guest: klondike() }, foundations: Array(4).fill(0) } : {}),
+    ...(spider ? { layouts: { host: spider, guest: structuredClone(spider) } } : {}),
+  }
+}
+
+function spiderLayout() {
+  const stock = [...deck(), ...deck()].map(card => 39 + card % 13)
+  for (let i = stock.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1)
+    ;[stock[i], stock[j]] = [stock[j], stock[i]]
+  }
+  const columns = Array.from({ length: 10 }, (_, i) => stock.splice(0, i < 4 ? 6 : 5))
+  return { stock, columns, hidden: columns.map(column => column.length - 1) }
+}
+
+function spiderMoves(layout) {
+  const { columns, hidden, stock } = layout
+  const moves = []
+  if (stock.length && columns.every(column => column.length)) moves.push({ type: 'deal', label: 'Раздать ряд' })
+  columns.forEach((column, from) => {
+    for (let index = column.length - 1; index >= hidden[from]; index--) {
+      const card = column[index]
+      if (index + 1 < column.length && rank(card) !== rank(column[index + 1]) + 1) break
+      columns.forEach((target, to) => {
+        if (to === from || (target.length && rank(target.at(-1)) !== rank(card) + 1)) return
+        moves.push({ type: 'tableau', from, index, to, card, label: `Из столбца ${from + 1} в ${to + 1}` })
+      })
+    }
+  })
+  return moves
+}
+
+function playSpider(game, role, action) {
+  const { columns, hidden, stock } = game.layouts[role]
+  if (action.type === 'deal') columns.forEach(column => column.push(stock.pop()))
+  else columns[action.to].push(...columns[action.from].splice(action.index))
+  columns.forEach((column, index) => {
+    while (column.length - hidden[index] >= 13 &&
+        column.slice(-13).every((card, i) => rank(card) === 13 - i)) {
+      column.splice(-13)
+      game.scores[role]++
+    }
+    hidden[index] = Math.min(hidden[index], Math.max(0, column.length - 1))
+  })
+  if (game.scores[role] === 8) finish(game, role)
+  else if (roles.every(side => !spiderMoves(game.layouts[side]).length)) {
+    finish(game, game.scores.host === game.scores.guest ? null : game.scores.host > game.scores.guest ? 'host' : 'guest')
   }
 }
 
@@ -88,6 +135,7 @@ function actions(game, role) {
   const move = (type, label, extra = {}) => ({ type, label, ...extra })
   const hand = game.hands[role]
   if (game.kind === 'double-klondike') return solitaireMoves(game, role)
+  if (game.kind === 'spider-duel') return spiderMoves(game.layouts[role])
   if (game.kind === 'war') return game.ready.includes(role) ? [] : [move('reveal', 'Открыть карту')]
   if (role !== game.turn) return []
   if (game.kind === 'blackjack') return [move('draw', 'Взять карту'), move('stand', 'Остановиться')]
@@ -122,7 +170,9 @@ export function playCards(game, role, index, version) {
   const foe = other(role), hand = game.hands[role]
   const { type, card } = action
   if (type === 'play') hand.splice(hand.indexOf(card), 1)
-  if (game.kind === 'double-klondike') {
+  if (game.kind === 'spider-duel') {
+    playSpider(game, role, action)
+  } else if (game.kind === 'double-klondike') {
     const layout = game.layouts[role]
     if (type === 'cycle') {
       if (!layout.stock.length) layout.stock = layout.waste.splice(0)
@@ -226,7 +276,7 @@ export function cardsSnapshot(game, role) {
     top: game.discard.at(-1), trump: game.trump, chosenSuit: game.chosenSuit, pairs: game.pairs,
     shown: game.kind === 'blackjack' && game.finished ? game.hands[other(role)] : game.shown,
     total: game.kind === 'blackjack' ? blackjackTotal(hand) : undefined, dealer: game.dealer,
-    layout: layout && { waste: layout.waste.at(-1), columns: layout.columns.map((col,i) => col.map((card,j) => j < layout.hidden[i] ? null : card)), foundations: game.foundations },
+    layout: layout && { waste: layout.waste?.at(-1), columns: layout.columns.map((col,i) => col.map((card,j) => j < layout.hidden[i] ? null : card)), foundations: game.foundations },
     winner: game.winner,
   }
 }

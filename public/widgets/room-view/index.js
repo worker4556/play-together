@@ -111,6 +111,91 @@ function boardInputs(sendBoard) {
     carcassonne: action => sendBoard('carcassonne', action),
     billiards: (angle, power) => sendBoard('billiards', { angle, power }),
     cards: (index, revision) => sendBoard('cards', { index, revision }),
+    tableSport: (x, y) => sendBoard('tableSport', { x, y }),
+  }
+}
+
+function buildGameCard(game, onSelect) {
+  const external = !!game.externalUrl
+  const button = el(external ? 'a' : 'button', 'game')
+  button.dataset.game = game.id
+  if (external) {
+    button.href = game.externalUrl
+    button.target = '_blank'
+    button.rel = 'noopener'
+    button.setAttribute('aria-label', game.title + ' · открыть отдельную игру')
+  } else {
+    button.onclick = () => onSelect(game.id)
+  }
+  const cover = el('span', 'game-cover')
+  cover.setAttribute('aria-hidden', 'true')
+  cover.append(gameCoverIcon(game.id, 40))
+  const copy = el('span', 'game-copy')
+  copy.append(
+    el('strong', '', game.title),
+    el('span', 'game-meta', game.category),
+  )
+  button.append(cover, copy)
+  return button
+}
+
+function syncMembers(state, me, opts) {
+  const list = byId('members')
+  const next = ['host', 'guest'].map(role => {
+    const member = state.members.find(m => m.role === role)
+    return [
+      role,
+      member?.id || '',
+      member ? statusText(member) : 'Пригласить друга',
+      member ? statusClass(member) : '',
+      opts.canInvite && !member ? '1' : '0',
+    ].join('\0')
+  }).join('|')
+  if (list.dataset.sync === next) return
+  list.dataset.sync = next
+  list.replaceChildren(...['host', 'guest'].map(role =>
+    memberRow(state.members.find(m => m.role === role), role, me, opts),
+  ))
+}
+
+function syncEvents(log, games) {
+  const list = byId('events')
+  const stamp = log.map(entry => entry.n).join(',')
+  if (list.dataset.sync === stamp) return
+  list.dataset.sync = stamp
+  list.replaceChildren(...log.slice().reverse().map(entry => {
+    const item = el('li', 'event')
+    const time = new Date(entry.at).toLocaleTimeString('ru-RU')
+    item.append(el('span', 'muted', time + ' · ' + entry.n), el('span', '', eventLabel(entry, games)))
+    return item
+  }))
+}
+
+function syncCatalog(visibleGames, { selectedId, locked, onSelect }) {
+  const catalog = byId('catalog')
+  const nextIds = visibleGames.map(game => game.id).join('\0')
+  const sameList = catalog.dataset.ids === nextIds
+  if (!sameList) {
+    const focusedGame = document.activeElement?.dataset?.game
+    catalog.replaceChildren(...visibleGames.map(game => buildGameCard(game, onSelect)))
+    catalog.dataset.ids = nextIds
+    if (focusedGame && !locked) {
+      catalog.querySelector(`[data-game="${focusedGame}"]`)?.focus({ preventScroll: true })
+    }
+  }
+
+  for (const button of catalog.children) {
+    const id = button.dataset.game
+    const game = visibleGames.find(item => item.id === id)
+    if (!game || game.externalUrl) continue
+    const selected = selectedId === id
+    if (button.disabled !== !!locked) button.disabled = !!locked
+    button.classList.toggle('is-locked', !!locked)
+    button.classList.toggle('is-selected', selected)
+    const pressed = String(selected)
+    if (button.getAttribute('aria-pressed') !== pressed) {
+      button.setAttribute('aria-pressed', pressed)
+    }
   }
 }
 
@@ -122,48 +207,18 @@ export function renderRoom(ctx) {
   const host = me.role === 'host'
   const chooser = me.role === state.chooser
   const bothReady = state.members.length === 2 && state.members.every(m => m.connected && m.ready)
-  const editable = connected && chooser && !state.launch && !pending
-  const focusedGame = document.activeElement?.dataset.game
-
+  const canChoose = connected && chooser && !state.launch
   const query = (byId('lobby-search')?.value || '').trim().toLowerCase()
   const visibleGames = query
     ? games.filter(game =>
       [game.title, game.category, game.detail].join(' ').toLowerCase().includes(query))
     : games
 
-  const catalogButtons = visibleGames.map(game => {
-    const external = !!game.externalUrl
-    const selected = state.gameId === game.id
-    const button = el(external ? 'a' : 'button', 'game')
-    button.dataset.game = game.id
-    if (external) {
-      button.href = game.externalUrl
-      button.target = '_blank'
-      button.rel = 'noopener'
-      button.setAttribute('aria-label', game.title + ' · открыть отдельную игру')
-    } else {
-      button.disabled = !editable
-      button.setAttribute('aria-pressed', String(selected))
-      button.onclick = () => onSelect(game.id)
-    }
-    const cover = el('span', 'game-cover')
-    cover.setAttribute('aria-hidden', 'true')
-    cover.append(gameCoverIcon(game.id, 40))
-    const copy = el('span', 'game-copy')
-    copy.append(
-      el('strong', '', game.title),
-      el('span', 'game-meta', game.category),
-    )
-    button.append(cover, copy)
-    if (external) button.append(el('span', 'selected', 'Открыть'))
-    else if (selected) button.append(el('span', 'selected', 'Выбрана'))
-    return button
+  syncCatalog(visibleGames, {
+    selectedId: state.gameId,
+    locked: !canChoose,
+    onSelect,
   })
-
-  byId('catalog').replaceChildren(...catalogButtons)
-  if (focusedGame && editable) {
-    catalogButtons.find(button => button.dataset.game === focusedGame)?.focus({ preventScroll: true })
-  }
 
   byId('side-choice-wrap').hidden = !['chess', 'checkers', 'backgammon'].includes(state.gameId) || !!state.launch
   byId('side-choice').value = state.sideChoice || 'random'
@@ -180,9 +235,7 @@ export function renderRoom(ctx) {
   byId('invite-url').value = inviteUrl(session, state)
   byId('room-code').textContent = state.id.slice(0, 6).toUpperCase()
   byId('room-title').textContent = (games.find(g => g.id === state.gameId)?.title) || 'Ожидание выбора'
-  byId('members').replaceChildren(...['host', 'guest'].map(role =>
-    memberRow(state.members.find(m => m.role === role), role, me, { canInvite: host && connected }),
-  ))
+  syncMembers(state, me, { canInvite: host && connected })
 
   byId('ready').hidden = !!state.launch
   byId('ready').disabled = !connected || pending || !state.gameId
@@ -200,6 +253,9 @@ export function renderRoom(ctx) {
 
   if (state.launch) {
     const game = games.find(item => item.id === state.launch.gameId)
+    const leaderboard = byId('game-leaderboard')
+    leaderboard.href = '/leaderboard?game=' + encodeURIComponent(game.id)
+    leaderboard.hidden = !state.round.finished
     byId('launch-label').textContent = 'Старт ' + state.launch.id.slice(0, 8).toUpperCase()
     byId('launch-title').textContent = game.title
     byId('launch-description').textContent = game.controls
@@ -214,10 +270,5 @@ export function renderRoom(ctx) {
   byId('demo-controls').hidden = !state.demo
   byId('pause').textContent = paused ? 'Восстановить связь' : 'Имитировать потерю связи'
   byId('replay').disabled = !connected || pending || !lastStart
-  byId('events').replaceChildren(...state.log.slice().reverse().map(entry => {
-    const item = el('li', 'event')
-    const time = new Date(entry.at).toLocaleTimeString('ru-RU')
-    item.append(el('span', 'muted', time + ' · ' + entry.n), el('span', '', eventLabel(entry, games)))
-    return item
-  }))
+  syncEvents(state.log, games)
 }

@@ -9,7 +9,7 @@ import { carcassonneLegalPlacements } from './carcassonne-engine.mjs'
 
 async function startServer(t, pilotKey = '') {
   const server = spawn(process.execPath, ['server.mjs', '--demo'], {
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', PILOT_KEY: pilotKey },
+    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', PILOT_KEY: pilotKey, LEADERBOARD_FILE: '' },
   })
   const controller = new AbortController()
   t.after(() => {
@@ -177,6 +177,15 @@ test('два игрока проходят три игры, восстанавл
     restored.until(s => !!s.launch),
   ])
   assert.deepEqual(hostStart.launch, guestStart.launch)
+  assert.equal((await send(host, 'chat', { text: '   ' })).status, 400)
+  assert.equal((await send(host, 'chat', { text: ' Удачи! ' })).status, 200)
+  const [hostChat, guestChat] = await Promise.all([
+    hostEvents.until(s => s.chat.length === 1),
+    restored.until(s => s.chat.length === 1),
+  ])
+  assert.deepEqual(hostChat.chat, guestChat.chat)
+  assert.equal(guestChat.chat[0].text, 'Удачи!')
+  assert.equal(guestChat.chat[0].role, 'host')
   assert.equal(hostStart.log.filter(entry => entry.name === 'start').length, 1)
   assert.equal((await send(host, 'start')).status, 409)
   const firstVote = { launchId: hostStart.launch.id, vote: 'easy' }
@@ -272,6 +281,11 @@ test('два игрока проходят три игры, восстанавл
   assert.deepEqual(retryRound.round.scores, { host: 0, guest: 0 })
 
   const report = await analytics()
+  const ranking = await fetch(origin + '/api/leaderboard?game=slash', { signal }).then(res => res.json())
+  assert.equal(ranking.sessions, 1)
+  assert.equal(ranking.completed, 1)
+  assert.equal(ranking.ranking.length, 2)
+  assert.ok(ranking.ranking.every(entry => entry.played === 1 && [0, 3].includes(entry.points)))
   assert.deepEqual(report.funnel, { created: 3, guestConnected: 2, bothReady: 1, started: 1, bothPlayed: 1 })
   assert.equal(report.demo, true)
   assert.equal(report.continuedRooms, 1)
@@ -297,12 +311,35 @@ test('два игрока проходят три игры, восстанавл
     ['pool', 0, 0, 0, 0, 0],
     ['nineball', 0, 0, 0, 0, 0],
     ['double-klondike', 0, 0, 0, 0, 0],
+    ['spider-duel', 0, 0, 0, 0, 0],
     ['durak', 0, 0, 0, 0, 0],
     ['war', 0, 0, 0, 0, 0],
     ['crazy-eights', 0, 0, 0, 0, 0],
     ['gin', 0, 0, 0, 0, 0],
     ['blackjack', 0, 0, 0, 0, 0],
+    ['air-hockey', 0, 0, 0, 0, 0],
+    ['ping-pong', 0, 0, 0, 0, 0],
   ])
+
+  for (const gameId of ['air-hockey', 'ping-pong']) {
+    const sportHost = (await post('/api/rooms')).data
+    const sportGuest = (await post('/api/rooms/' + sportHost.roomId + '/join')).data
+    const sportHostEvents = await subscribe(sportHost)
+    const sportGuestEvents = await subscribe(sportGuest)
+    await sportHostEvents.until(bothConnected)
+    assert.equal((await send(sportHost, 'select', { gameId })).status, 200)
+    const { selection } = await sportGuestEvents.until(s => s.gameId === gameId)
+    for (const player of [sportHost, sportGuest]) {
+      assert.equal((await send(player, 'ready', { value: true, selection })).status, 200)
+    }
+    assert.equal((await send(sportHost, 'start')).status, 200)
+    const sport = await sportHostEvents.until(s => s.round?.kind === gameId)
+    assert.equal((await send(sportGuest, 'tableSport', { launchId: sport.launch.id, x: .9, y: .2 })).status, 200)
+    const moved = s => s.round?.sport?.ball.x > .5 && Math.abs(s.round.sport.paddles.guest.y - .2) < .001
+    await Promise.all([sportHostEvents.until(moved), sportGuestEvents.until(moved)])
+    sportHostEvents.close()
+    sportGuestEvents.close()
+  }
 })
 
 test('шахматы синхронно принимают только ход нужного игрока', () => {

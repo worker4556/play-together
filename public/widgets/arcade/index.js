@@ -77,7 +77,7 @@ function targetLabel(target) {
 }
 
 function animate() {
-  if (!current || current.finished || !Number.isFinite(current.waveEndsAt)) return
+  if (!current || current.finished || current.sport || !Number.isFinite(current.waveEndsAt)) return
   const now = current.pausedAt ?? (syncedNow + performance.now() - syncedAt)
   const left = current.waveEndsAt - now
   const progress = Math.max(0, Math.min(1, 1 - left / current.waveMs))
@@ -350,7 +350,8 @@ function paintCards() {
   if (game.total !== undefined) line((game.dealer === player ? 'Вы — дилер' : 'Вы — игрок') + ' · Очки: ' + game.total, [])
   if (game.ownCount !== undefined) line('Ваши карты · ' + game.ownCount, [])
   if (game.layout) {
-    line('Общие стопки · ' + game.layout.foundations.map((n,i) => cardSuits[i] + ' ' + n + '/26').join(' · '), [])
+    if (game.layout.foundations) line('Общие стопки · ' + game.layout.foundations.map((n,i) => cardSuits[i] + ' ' + n + '/26').join(' · '), [])
+    else line(`Собрано рядов · Вы: ${current.scores[player]}/8 · Друг: ${current.scores[player === 'host' ? 'guest' : 'host']}/8`, [])
     if (game.layout.waste !== undefined) line('Верх запаса · ', [game.layout.waste])
     game.layout.columns.forEach((column, i) => line('Столбец ' + (i + 1) + ' · ', column))
   }
@@ -366,7 +367,7 @@ function paintCards() {
   })
   board.append(controls)
   byId('arcade-wave').textContent = current.finished ? 'Партия завершена' : game.actions.length ? 'Доступные действия' : 'Ждём друга'
-  byId('arcade-clock').textContent = `Карт у друга: ${game.opponentCount} · В колоде: ${game.stockCount}`
+  byId('arcade-clock').textContent = current.kind === 'spider-duel' ? `В запасе: ${game.stockCount}` : `Карт у друга: ${game.opponentCount} · В колоде: ${game.stockCount}`
   byId('arcade-result').textContent = game.winner ? (game.winner === player ? 'Вы победили' : 'Друг победил') : 'Ничья'
 }
 
@@ -378,6 +379,68 @@ const boardPainters = {
   uno: paintUno,
   'sea-battle': paintSeaBattle,
   carcassonne: paintCarcassonne,
+}
+
+let sportCanvas
+
+function paintTableSport() {
+  const air = current.kind === 'air-hockey'
+  board.className = 'arcade-board'
+  if (board.firstChild !== sportCanvas || !sportCanvas) {
+    sportCanvas = document.createElement('canvas')
+    sportCanvas.width = 800
+    sportCanvas.height = 400
+    sportCanvas.style.width = '100%'
+    sportCanvas.style.touchAction = 'none'
+    sportCanvas.tabIndex = 0
+    sportCanvas.setAttribute('aria-label', 'Игровой стол. Управление указателем или стрелками.')
+    let lastInput = 0
+    let target
+    function move(x, y) {
+      if (!active || !current?.sport || current.finished) return
+      const now = performance.now()
+      if (now - lastInput < 45) return
+      lastInput = now
+      target = { x, y }
+      send.tableSport(x, y)
+    }
+    sportCanvas.onpointermove = sportCanvas.onpointerdown = event => {
+      const rect = sportCanvas.getBoundingClientRect()
+      move((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height)
+    }
+    sportCanvas.onkeydown = event => {
+      if (!current?.sport || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
+      event.preventDefault()
+      const { x, y } = target || current.sport.paddles[player]
+      move(Math.max(0, Math.min(1, x + (event.key === 'ArrowRight' ? .05 : event.key === 'ArrowLeft' ? -.05 : 0))),
+        Math.max(0, Math.min(1, y + (event.key === 'ArrowDown' ? .05 : event.key === 'ArrowUp' ? -.05 : 0))))
+    }
+    board.replaceChildren(sportCanvas)
+  }
+  const ctx = sportCanvas.getContext('2d')
+  ctx.fillStyle = air ? '#e5f1f5' : '#225c74'
+  ctx.fillRect(0, 0, 800, 400)
+  ctx.strokeStyle = air ? '#a44755' : '#fff'
+  ctx.strokeRect(4, 4, 792, 392)
+  ctx.beginPath()
+  ctx.moveTo(400, 0); ctx.lineTo(400, 400); ctx.stroke()
+  if (air) {
+    ctx.fillStyle = '#283d50'
+    ctx.fillRect(0, 112, 9, 176); ctx.fillRect(791, 112, 9, 176)
+  }
+  for (const [role, paddle] of Object.entries(current.sport.paddles)) {
+    ctx.fillStyle = role === 'host' ? '#dc584b' : '#267bce'
+    if (air) {
+      ctx.beginPath(); ctx.arc(paddle.x * 800, paddle.y * 400, 32, 0, Math.PI * 2); ctx.fill()
+    } else ctx.fillRect(paddle.x * 800 - 7, paddle.y * 400 - 52, 14, 104)
+  }
+  const { ball } = current.sport
+  ctx.fillStyle = air ? '#182438' : '#fff'
+  ctx.beginPath(); ctx.arc(ball.x * 800, ball.y * 400, 10, 0, Math.PI * 2); ctx.fill()
+  const { host, guest } = current.scores
+  byId('arcade-wave').textContent = player === 'host' ? 'Вы слева' : 'Вы справа'
+  byId('arcade-clock').textContent = `${host} : ${guest}`
+  byId('arcade-result').textContent = (host > guest ? 'Победил ведущий' : 'Победил друг') + ` · ${host} : ${guest}`
 }
 
 export function showArcade(snapshot, role, connected, action) {
@@ -395,9 +458,13 @@ export function showArcade(snapshot, role, connected, action) {
 
   const painter = boardPainters[current.kind]
   const billiards = Array.isArray(current.balls)
-  const boardGame = !!painter || billiards || !!current.cards
+  const boardGame = !!painter || billiards || !!current.cards || !!current.sport
   byId('arcade-timer-bar').parentElement.hidden = boardGame
   byId('arcade-host').parentElement.parentElement.hidden = boardGame
+  if (current.sport) {
+    paintTableSport()
+    return
+  }
   if (current.cards) {
     paintCards()
     return

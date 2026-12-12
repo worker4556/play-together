@@ -19,6 +19,9 @@ import { iconSearch } from '/shared/ui/icons.js'
 byId('search-icon')?.append(iconSearch(20))
 
 const inviteRoom = new URL(location.href).searchParams.get('room')
+const profileKey = 'play-together:leaderboard-profile'
+const nameKey = 'play-together:leaderboard-name'
+byId('leaderboard-name').value = localStorage.getItem(nameKey) || ''
 let session = loadSession(inviteRoom)
 let games = []
 let state
@@ -30,8 +33,50 @@ let rejoined = false
 let pending = false
 let recoveringAt
 let lastStart = session ? loadLastStart(session.roomId) : null
+let chatPending = false
+let lastChatId
+
+function renderChat() {
+  const messages = state?.chat || []
+  const log = byId('room-chat-log')
+  const last = messages.at(-1)?.id
+  if (last !== lastChatId) {
+    lastChatId = last
+    log.replaceChildren(...messages.map(message => {
+      const line = document.createElement('p')
+      const author = document.createElement('strong')
+      const own = state.members.find(member => member.id === session.memberId)?.role === message.role
+      author.textContent = own ? 'Вы' : 'Друг'
+      line.append(author, ' · ', message.text)
+      return line
+    }))
+    log.scrollTop = log.scrollHeight
+  }
+  byId('room-chat-send').disabled = !connected || !state?.launch || chatPending
+}
+
+byId('room-chat-form').onsubmit = async event => {
+  event.preventDefault()
+  const input = byId('room-chat-input')
+  const draft = input.value
+  if (!draft.trim() || !connected || !state?.launch || chatPending) return
+  const status = byId('room-chat-status')
+  chatPending = true
+  status.textContent = ''
+  renderChat()
+  try {
+    await post(roomPath(session, 'command'), { id: commandId(), type: 'chat', text: draft })
+    if (input.value === draft) input.value = ''
+  } catch (error) {
+    status.textContent = error.message || 'Не удалось отправить сообщение.'
+  } finally {
+    chatPending = false
+    renderChat()
+  }
+}
 
 function redraw() {
+  renderChat()
   renderRoom({
     state,
     session,
@@ -109,15 +154,34 @@ function reconnect() {
 async function sendCommand(body, replay = false) {
   if (!connected || pending) return false
   pending = true
-  redraw()
   const data = replay ? body : { ...body, id: commandId() }
+  if (!replay && data.type === 'select' && state) {
+    state = { ...state, gameId: data.gameId }
+    const catalog = byId('catalog')
+    if (catalog) {
+      for (const button of catalog.children) {
+        if (button.tagName !== 'BUTTON') continue
+        const selected = button.dataset.game === data.gameId
+        if (button.classList.contains('is-selected') === selected) continue
+        button.classList.toggle('is-selected', selected)
+        button.setAttribute('aria-pressed', String(selected))
+      }
+    }
+    byId('room-title').textContent =
+      (games.find(g => g.id === data.gameId)?.title) || 'Ожидание выбора'
+    byId('ready').disabled = !connected || !data.gameId
+  } else {
+    redraw()
+  }
   if (!replay && data.type === 'start') {
     lastStart = data
     saveLastStart(session.roomId, data)
   }
   setNotice()
+  let ok = false
   try {
     await post(roomPath(session, 'command'), data)
+    ok = true
     return true
   } catch (error) {
     setNotice(error.name === 'TimeoutError'
@@ -126,7 +190,18 @@ async function sendCommand(body, replay = false) {
     return false
   } finally {
     pending = false
-    redraw()
+    if (data.type === 'select' && ok) {
+      byId('ready').disabled = !connected || !state?.gameId
+      byId('start').disabled = !connected || !(
+        state?.members?.length === 2 && state.members.every(m => m.connected && m.ready)
+      )
+      byId('side-choice').disabled = !connected
+      byId('symbol-choice').disabled = !connected
+      byId('next').disabled = !connected
+      byId('replay').disabled = !connected || !lastStart
+    } else {
+      redraw()
+    }
   }
 }
 
@@ -134,7 +209,11 @@ async function enterRoom() {
   byId('enter').disabled = true
   setNotice()
   try {
-    session = await post(inviteRoom ? '/api/rooms/' + inviteRoom + '/join' : '/api/rooms')
+    const profile = localStorage.getItem(profileKey) || commandId()
+    const name = byId('leaderboard-name').value.trim()
+    localStorage.setItem(profileKey, profile)
+    localStorage.setItem(nameKey, name)
+    session = await post(inviteRoom ? '/api/rooms/' + inviteRoom + '/join' : '/api/rooms', { profile, name })
     saveSession(session)
     history.replaceState(null, '', roomUrl(session))
     showRoom()

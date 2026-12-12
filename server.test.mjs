@@ -393,6 +393,7 @@ test('два игрока проходят три игры, восстанавл
     assert.equal((await send(sportGuest, 'tableSport', { launchId: sport.launch.id, x: .9, y: .75 })).data.accepted, true)
     const playing = s => Math.abs(s.round?.sport?.paddles.guest.y - .75) < .001
     await Promise.all([sportHostEvents.until(playing), returning.until(playing)])
+    assert.equal((await send(sportGuest, 'leaveLobby')).status, 409)
     assert.equal((await send(sportGuest, 'leaveGame', { launchId: sport.launch.id })).status, 200)
     const lobby = await sportHostEvents.until(s => s.launch === null && s.gameId === null)
     assert.equal(lobby.round, null)
@@ -401,6 +402,22 @@ test('два игрока проходят три игры, восстанавл
     assert.equal((await send(sportHost, 'select', { gameId: 'chess' })).status, 200)
     assert.equal((await send(sportGuest, 'leaveGame', { launchId: sport.launch.id })).status, 409)
     await returning.until(s => s.gameId === 'chess')
+    const [leaver, staying, feed] = gameId === 'air-hockey'
+      ? [sportHost, sportGuest, returning] : [sportGuest, sportHost, sportHostEvents]
+    assert.equal((await send(leaver, 'leaveLobby')).status, 200)
+    const alone = await feed.until(s => s.members?.length === 1 && s.members[0].id === staying.memberId)
+    assert.equal(alone.members[0].role, 'host')
+    assert.ok(alone.watchKey)
+    assert.equal((await post(endpoint(leaver, 'pulse'))).status, 403)
+    const joinPath = '/api/rooms/' + staying.roomId + '/join'
+    const replacement = (await post(joinPath, { name: 'Ёж' })).data
+    const replacementFeed = await subscribe(replacement)
+    const pair = await feed.until(s => s.members?.length === 2 && s.members[1].name === 'Ёж' && bothConnected(s))
+    assert.equal(pair.chooser, 'host')
+    assert.equal((await send(replacement, 'leaveLobby')).status, 200)
+    assert.equal((await send(staying, 'leaveLobby')).status, 200)
+    assert.equal((await post(joinPath)).status, 404)
+    replacementFeed.close()
     returning.close()
     sportHostEvents.close()
   }

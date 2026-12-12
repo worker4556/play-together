@@ -10,6 +10,8 @@ import {
   loadSession,
   post,
   roomEvents,
+  roomKey,
+  startKey,
   roomPath,
   roomUrl,
   saveLastStart,
@@ -128,6 +130,30 @@ document.querySelector('.site-header .brand').onclick = event => {
   event.preventDefault()
   byId('room').scrollIntoView({ block: 'start' })
 }
+function finishLeaving() {
+  if (!session) return
+  const { roomId } = session
+  clearInterval(pulse)
+  stream?.close()
+  voice.disconnect()
+  music.disconnect()
+  localStorage.removeItem(roomKey(roomId))
+  localStorage.removeItem('play-together:join:' + roomId)
+  sessionStorage.removeItem(startKey(roomId))
+  if (sessionStorage.getItem('last-room') === roomId) sessionStorage.removeItem('last-room')
+  session = null
+  location.replace('/')
+}
+
+byId('leave-lobby').onclick = async () => {
+  if (!connected || pending || !state || state.launch) return
+  const message = state.members.length === 1 ? 'Комната закроется.'
+    : state.members.find(m => m.id === session.memberId).role === 'host'
+      ? 'Друг станет ведущим и сможет пригласить нового игрока.'
+      : 'Ваше место освободится для другого игрока.'
+  if (confirm('Выйти из лобби? ' + message) && await sendCommand({ type: 'leaveLobby' })) finishLeaving()
+}
+
 byId('leave-game').onclick = () => {
   if (!state?.launch || !connected || pending) return
   const launchId = state.launch.id
@@ -165,6 +191,9 @@ function connect() {
     state.version = frame.version
     state.round = frame.round
     renderSportFrame(frame.round)
+  })
+  connection.addEventListener('left', () => {
+    if (connection === stream) finishLeaving()
   })
   connection.addEventListener('replaced', () => {
     if (connection !== stream) return
@@ -264,7 +293,7 @@ async function sendCommand(body, replay = false) {
     return false
   } finally {
     pending = false
-    redraw()
+    if (session) redraw()
   }
 }
 

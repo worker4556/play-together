@@ -80,6 +80,7 @@ for (const { cover } of catalog) {
 }
 const games = new Map(catalog.filter(game => !game.externalUrl).map(game => [game.id, game]))
 const rooms = new Map()
+const archived = new Map()
 const leaderboard = createLeaderboard(process.env.LEADERBOARD_FILE ?? 'leaderboard.ndjson')
 const pilotKey = process.env.PILOT_KEY
 if (pilotKey && !/^[A-Za-z0-9_-]{32,}$/.test(pilotKey)) throw new Error('PILOT_KEY must be a URL-safe random key.')
@@ -256,7 +257,40 @@ function choose(room, member, gameId) {
   else broadcast(room)
 }
 
+function leaveLobby(room, member) {
+  if (room.launch) throw new RequestError(409, 'Сначала выйдите из игры.')
+  const stream = member.stream
+  member.stream = null
+  room.members.delete(member.token)
+  room.guestEntry = null
+  stream?.res.end('event: left\ndata: {}\n\n')
+  const remaining = room.members.values().next().value
+  if (!remaining) {
+    rooms.delete(room.id)
+    archived.set(room.id, { analytics: room.analytics })
+    for (const watcher of room.watchers) watcher.end()
+    return
+  }
+
+  // A new pair must not inherit chat, votes or results from the previous pair.
+  const fresh = makeRoom()
+  room.chat = []
+  room.log = []
+  room.recap = fresh.recap
+  room.match = room.series = room.deck = room.picks = room.gameId = null
+  room.votes.clear()
+  room.moves = 0
+  room.sideChoice = room.symbolChoice = 'random'
+  room.analytics.pendingDisconnects.clear()
+  if (remaining.lostAt !== null) room.analytics.pendingDisconnects.add('host')
+  remaining.role = room.chooser = 'host'
+  remaining.ready = false
+  room.selection++
+  event(room, 'leaveLobby', member, { name: member.profile.name })
+}
+
 function apply(room, member, data) {
+  if (data.type === 'leaveLobby') return leaveLobby(room, member)
   if (data.type === 'music') {
     if (member.role !== 'host') throw new RequestError(403, 'Музыкой управляет ведущий.')
     if (!tracks.includes(data.track) || typeof data.playing !== 'boolean') {
@@ -662,7 +696,7 @@ const server = createServer(async (req, res) => {
       return res.end('<!doctype html><html lang="ru"><meta charset="utf-8"><title>Играем вместе</title><p>Откройте ссылку командного пилота или приглашение в комнату.</p>')
     }
     if (method === 'GET' && path === '/api/analytics') {
-      return json(res, 200, analyticsSnapshot(rooms, catalog, demo, startedAt))
+      return json(res, 200, analyticsSnapshot(new Map([...archived, ...rooms]), catalog, demo, startedAt))
     }
     if (method === 'GET' && path === '/chess') {
       res.writeHead(308, { Location: '/chess/' })
@@ -706,6 +740,7 @@ const server = createServer(async (req, res) => {
       }
       if (action === 'join' && method === 'POST') {
         const identity = await readJson(req, true)
+        if (rooms.get(id) !== room) throw new RequestError(404, 'Комната закрыта.')
         if (room.guestEntry && identity.requestId === room.guestEntry.requestId) {
           return json(res, 200, room.guestEntry.session)
         }

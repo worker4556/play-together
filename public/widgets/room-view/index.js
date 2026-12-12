@@ -97,6 +97,7 @@ function eventLabel(entry, games, members) {
     case 'symbolChoice': return 'Ведущий выбрал символ · ' + ({ 'host-x': 'X', 'host-o': 'O', random: 'случайно' }[detail.value] || detail.value)
     case 'ready': return label + (detail.value ? ' готов' : ' снял готовность')
     case 'start': return 'Совместный старт · ' + String(detail.launchId || '').slice(0, 8).toUpperCase()
+    case 'leaveLobby': return detail.name + ' покинул лобби'
     case 'leaveGame': return label + ' вернул обоих в лобби'
     case 'finish': return 'Раунд завершён · счёт ' + detail.score
     case 'duplicate': return 'Повтор без нового действия · ' + detail.type
@@ -296,6 +297,8 @@ export function renderRoom(ctx) {
   byId('leave-game').hidden = !state.launch
   byId('leave-game').disabled = !connected || pending
   byId('home-link').hidden = !!state.launch
+  byId('leave-lobby').hidden = !!state.launch
+  byId('leave-lobby').disabled = !connected || pending
   byId('match-players').textContent = state.members.map(m =>
     m.name + (m.id === me.id ? ' (вы)' : '')).join('  ·  ')
   byId('recovery').hidden = connected && !waiting

@@ -1,3 +1,6 @@
+import { setupMusic } from '/pages/room/music.js'
+import { setupParty, spectate } from '/pages/room/party.js'
+import { setupVoice } from '/pages/room/voice.js'
 import {
   byId,
   commandId,
@@ -13,6 +16,7 @@ import {
   setConnection,
   setNotice,
 } from '/shared/api/index.js'
+import { renderSportFrame } from '/widgets/arcade/index.js'
 import { renderRoom } from '/widgets/room-view/index.js'
 import { iconSearch } from '/shared/ui/icons.js'
 
@@ -35,6 +39,9 @@ let recoveringAt
 let lastStart = session ? loadLastStart(session.roomId) : null
 let chatPending = false
 let lastChatId
+
+const music = setupMusic(data => post(roomPath(session, 'command'), { ...data, id: commandId() }))
+const voice = setupVoice(data => post(roomPath(session, 'command'), { ...data, id: commandId() }))
 
 function renderChat() {
   const messages = state?.chat || []
@@ -75,7 +82,10 @@ byId('room-chat-form').onsubmit = async event => {
   }
 }
 
+const party = setupParty(sendCommand)
+
 function redraw() {
+  if (state) party(state, session, games, connected && !pending)
   renderChat()
   renderRoom({
     state,
@@ -86,7 +96,13 @@ function redraw() {
     pending,
     paused,
     lastStart,
-    onSelect: gameId => sendCommand({ type: 'select', gameId }),
+    onSelect: async gameId => {
+      byId('lobby-search').blur()
+      if (await sendCommand({ type: 'select', gameId })) {
+        byId('members').scrollIntoView({ block: 'center' })
+        byId('ready').focus({ preventScroll: true })
+      }
+    },
     sendBoard: (type, payload) => {
       if (!connected || !state.round || state.round.finished) return
       post(roomPath(session, 'command'), {
@@ -100,16 +116,43 @@ function redraw() {
 }
 
 function connect() {
-  const connection = new EventSource(roomPath(session, 'events'))
+  const connection = new EventSource(roomPath(session, 'events') + '&frames=1')
+  connection.addEventListener('frame', event => {
+    if (connection !== stream || !connected || !state?.round?.sport) return
+    const frame = JSON.parse(event.data)
+    if (state.launch.id !== frame.launchId || frame.version <= state.version) return
+    state.version = frame.version
+    state.round = frame.round
+    renderSportFrame(frame.round)
+  })
+  connection.addEventListener('replaced', () => {
+    if (connection !== stream) return
+    connection.close()
+    clearInterval(pulse)
+    music.disconnect()
+    voice.disconnect()
+    connected = false
+    paused = true
+    byId('pause').disabled = true
+    byId('reconnect').hidden = false
+    setConnection('Открыто в другой вкладке')
+    setNotice('Вы вошли в другой вкладке. Для игры здесь нажмите «Подключиться снова».')
+    if (state) redraw()
+  })
   stream = connection
+  byId('pause').disabled = true
+  voice.attach(connection)
   byId('reconnect').hidden = true
   setConnection('Подключаемся…')
   connection.onmessage = event => {
     const snapshot = JSON.parse(event.data)
     if (connection !== stream || (state && snapshot.version < state.version)) return
-    rejoined ||= !connected && !!state
+    if (!connected && state) rejoined = true
     connected = true
+    byId('pause').disabled = false
     state = snapshot
+    music.sync(state)
+    voice.sync(state.members, session.memberId)
     setNotice()
     setConnection('На связи', true)
     if (recoveringAt !== undefined) {
@@ -122,6 +165,10 @@ function connect() {
   }
   connection.onerror = () => {
     if (connection !== stream) return
+    byId('pause').disabled = true
+    if (connected) recoveringAt = performance.now()
+    music.disconnect()
+    voice.disconnect()
     connected = false
     byId('reconnect').hidden = false
     if (connection.readyState === EventSource.CLOSED) {
@@ -152,36 +199,17 @@ function reconnect() {
 }
 
 async function sendCommand(body, replay = false) {
-  if (!connected || pending) return false
+  if (!connected || !state || pending) return false
   pending = true
-  const data = replay ? body : { ...body, id: commandId() }
-  if (!replay && data.type === 'select' && state) {
-    state = { ...state, gameId: data.gameId }
-    const catalog = byId('catalog')
-    if (catalog) {
-      for (const button of catalog.children) {
-        if (button.tagName !== 'BUTTON') continue
-        const selected = button.dataset.game === data.gameId
-        if (button.classList.contains('is-selected') === selected) continue
-        button.classList.toggle('is-selected', selected)
-        button.setAttribute('aria-pressed', String(selected))
-      }
-    }
-    byId('room-title').textContent =
-      (games.find(g => g.id === data.gameId)?.title) || 'Ожидание выбора'
-    byId('ready').disabled = !connected || !data.gameId
-  } else {
-    redraw()
-  }
+  const data = replay ? body : { selection: state.selection, ...body, id: commandId() }
+  redraw()
   if (!replay && data.type === 'start') {
     lastStart = data
     saveLastStart(session.roomId, data)
   }
   setNotice()
-  let ok = false
   try {
     await post(roomPath(session, 'command'), data)
-    ok = true
     return true
   } catch (error) {
     setNotice(error.name === 'TimeoutError'
@@ -190,18 +218,7 @@ async function sendCommand(body, replay = false) {
     return false
   } finally {
     pending = false
-    if (data.type === 'select' && ok) {
-      byId('ready').disabled = !connected || !state?.gameId
-      byId('start').disabled = !connected || !(
-        state?.members?.length === 2 && state.members.every(m => m.connected && m.ready)
-      )
-      byId('side-choice').disabled = !connected
-      byId('symbol-choice').disabled = !connected
-      byId('next').disabled = !connected
-      byId('replay').disabled = !connected || !lastStart
-    } else {
-      redraw()
-    }
+    redraw()
   }
 }
 
@@ -213,7 +230,14 @@ async function enterRoom() {
     const name = byId('leaderboard-name').value.trim()
     localStorage.setItem(profileKey, profile)
     localStorage.setItem(nameKey, name)
-    session = await post(inviteRoom ? '/api/rooms/' + inviteRoom + '/join' : '/api/rooms', { profile, name })
+    const identity = { profile, name }
+    if (inviteRoom) {
+      // Reuse the same guest credential when the first response was lost.
+      const key = 'play-together:join:' + inviteRoom
+      identity.requestId = localStorage.getItem(key) || commandId()
+      localStorage.setItem(key, identity.requestId)
+    }
+    session = await post(inviteRoom ? '/api/rooms/' + inviteRoom + '/join' : '/api/rooms', identity)
     saveSession(session)
     history.replaceState(null, '', roomUrl(session))
     showRoom()
@@ -245,11 +269,19 @@ function showRoom() {
   connect()
 }
 
-byId('enter').onclick = enterRoom
-byId('preview-invite')?.addEventListener('click', () => {
-  if (session || byId('enter').disabled) return
-  enterRoom()
-})
+byId('entry-form').onsubmit = event => {
+  event.preventDefault()
+  if (!session && !byId('enter').disabled) enterRoom()
+}
+byId('pick-game').onclick = () => {
+  byId('game-selection').scrollIntoView()
+  byId('catalog').querySelector('button:not(:disabled)')?.focus({ preventScroll: true })
+}
+byId('reset-search').onclick = () => {
+  byId('lobby-search').value = ''
+  redraw()
+  byId('lobby-search').focus()
+}
 byId('lobby-search').oninput = () => { if (state) redraw() }
 byId('invite').onclick = async () => {
   const button = byId('invite')
@@ -260,6 +292,7 @@ byId('invite').onclick = async () => {
   } catch {
     byId('invite-fallback').hidden = false
     byId('invite-url').select()
+    setNotice('Скопируйте выделенную ссылку и отправьте её другу.')
   }
 }
 byId('ready').onclick = () => sendCommand({
@@ -273,7 +306,7 @@ byId('feedback-difficult').onclick = () => submitFeedback('difficult')
 byId('side-choice').onchange = event => sendCommand({ type: 'sideChoice', value: event.target.value })
 byId('symbol-choice').onchange = event => sendCommand({ type: 'symbolChoice', value: event.target.value })
 byId('next').onclick = () => sendCommand({ type: 'next' })
-byId('rematch').onclick = () => sendCommand({ type: 'rematch' })
+
 byId('reconnect').onclick = reconnect
 byId('replay').onclick = () => sendCommand(lastStart, true)
 byId('pause').onclick = () => {
@@ -281,6 +314,8 @@ byId('pause').onclick = () => {
     reconnect()
     return
   } else {
+    music.disconnect()
+    voice.disconnect()
     paused = true
     connected = false
     stream.close()
@@ -303,16 +338,42 @@ window.addEventListener('pageshow', event => {
   connect()
 })
 
-games = await fetch('/catalog.json').then(response => response.json())
-if (session) {
-  showRoom()
-} else {
-  syncHeader(false)
-  if (inviteRoom) {
-    byId('entry-title').textContent = 'Друг зовёт играть'
-    byId('entry-text').textContent = 'Войдите в комнату, чтобы увидеть выбранную игру.'
-    byId('enter').textContent = 'Войти в комнату'
-    byId('entry-meta').textContent = 'Гостевой вход · слот уже ждёт вас'
+try {
+  const response = await fetch('/catalog.json', { signal: AbortSignal.timeout(9000) })
+  if (!response.ok) throw new Error('Каталог недоступен')
+  games = await response.json()
+  if (location.hash.startsWith('#watch=')) {
+    spectate(games, location.hash.slice(7))
+  } else if (session) {
+    showRoom()
+  } else {
+    syncHeader(false)
+    if (inviteRoom) {
+      byId('entry-title').textContent = 'Друг зовёт играть'
+      byId('entry-text').textContent = 'Войдите по приглашению. Когда оба будете готовы, ведущий запустит игру.'
+      byId('enter').textContent = 'Войти в комнату'
+    }
+    byId('enter').disabled = false
   }
-  byId('enter').disabled = false
+  const intro = byId('splash')
+  if (session || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    intro.hidden = true
+  } else {
+    const wait = Math.max(0, 1350 - (performance.now() - introStart))
+    intro.style.setProperty('--wait', wait + 'ms')
+    intro.classList.add('loaded')
+    const dismiss = () => {
+      intro.hidden = true
+      document.removeEventListener('keydown', dismiss)
+    }
+    intro.addEventListener('click', dismiss, { once: true })
+    document.addEventListener('keydown', dismiss)
+    setTimeout(dismiss, wait + 240)
+  }
+} catch (error) {
+  console.error(error)
+  byId('boot-status').textContent = 'Не удалось загрузить игры. Проверьте соединение.'
+  byId('retry-load').hidden = false
+} finally {
+  clearTimeout(bootTimeout)
 }

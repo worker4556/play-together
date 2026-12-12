@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { newSeries, recordResult, spectatorState } from './party.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -70,9 +71,9 @@ test('два игрока проходят три игры, восстанавл
     return response.json()
   }
 
-  async function subscribe(client) {
+  async function subscribe(client, frames = false) {
     const abort = new AbortController()
-    const response = await fetch(origin + endpoint(client, 'events'), {
+    const response = await fetch(origin + endpoint(client, 'events') + (frames ? '&frames=1' : ''), {
       signal: AbortSignal.any([abort.signal, signal]),
     })
     assert.equal(response.status, 200)
@@ -95,6 +96,11 @@ test('два игрока проходят три игры, восстанавл
       async until(predicate) {
         while (true) {
           for (const message of queue.splice(0)) {
+            if (frames && message.startsWith('event: frame\n')) {
+              const frame = JSON.parse(message.split('data: ')[1])
+              assert.equal(frame.chat, undefined)
+              if (predicate(frame)) return frame
+            }
             if (message.startsWith('data: ')) {
               const state = JSON.parse(message.slice(6))
               if (predicate(state)) return state
@@ -133,7 +139,11 @@ test('два игрока проходят три игры, восстанавл
   const startRoom = await post('/api/rooms')
   assert.equal(startRoom.status, 201)
   const host = startRoom.data
-  const join = await post('/api/rooms/' + host.roomId + '/join')
+  const joinKey = { requestId: randomUUID() }
+  const join = await post('/api/rooms/' + host.roomId + '/join', joinKey)
+  const retry = await post('/api/rooms/' + host.roomId + '/join', joinKey)
+  assert.equal(retry.status, 200)
+  assert.deepEqual(retry.data, join.data)
   assert.equal(join.status, 201)
   const guest = join.data
   assert.equal((await post('/api/rooms/' + host.roomId + '/join')).status, 409)
@@ -142,6 +152,17 @@ test('два игрока проходят три игры, восстанавл
   const send = (client, type, data = {}) => post(endpoint(client, 'command'), { id: randomUUID(), type, ...data })
   const bothConnected = s => s.members.length === 2 && s.members.every(m => m.connected)
   await hostEvents.until(bothConnected)
+  const playMusic = { track: 'neon', playing: true, revision: 0 }
+  assert.equal((await send(guest, 'music', playMusic)).status, 403)
+  assert.equal((await send(host, 'music', playMusic)).status, 200)
+  const playing = await guestEvents.until(s => s.music.revision === 1)
+  assert.equal(playing.music.track, 'neon')
+  assert.ok(playing.music.startedAt > 0)
+  assert.equal((await send(host, 'music', playMusic)).status, 409)
+  assert.equal((await send(host, 'music', { ...playMusic, playing: false, revision: 1 })).status, 200)
+  const stopped = await guestEvents.until(s => s.music.revision === 2)
+  assert.equal(stopped.music.startedAt, null)
+  assert.ok(stopped.music.offset >= 0)
   assert.equal((await send(guest, 'select', { gameId: 'slash' })).status, 403)
   assert.equal((await send(host, 'select', { gameId: 'flight' })).status, 200)
   const firstSelection = await guestEvents.until(s => s.gameId === 'flight')
@@ -164,6 +185,7 @@ test('два игрока проходят три игры, восстанавл
   console.log('Переподключение: снимок за ' + Math.round(performance.now() - reconnectStart) + ' мс')
   assert.equal(restoredState.members.find(m => m.role === 'guest').id, guest.memberId)
   assert.equal(restoredState.gameId, 'slash')
+  assert.deepEqual(restoredState.music, stopped.music)
   assert.ok(restoredState.log.some(entry => entry.name === 'reconnect' && entry.detail.offlineMs >= 0))
 
   const readyData = { value: true, selection: restoredState.selection }
@@ -321,11 +343,32 @@ test('два игрока проходят три игры, восстанавл
     ['ping-pong', 0, 0, 0, 0, 0],
   ])
 
+  for (const [gameId, type, value] of [['chess', 'sideChoice', 'host-white'], ['tic-tac-toe', 'symbolChoice', 'host-x']]) {
+    const owner = (await post('/api/rooms')).data
+    const friend = (await post('/api/rooms/' + owner.roomId + '/join')).data
+    const ownerFeed = await subscribe(owner)
+    const friendFeed = await subscribe(friend)
+    await ownerFeed.until(bothConnected)
+    await send(owner, 'select', { gameId })
+    const { selection } = await friendFeed.until(s => s.gameId === gameId)
+    assert.equal((await send(owner, type, { value, selection })).status, 200)
+    assert.equal((await send(friend, 'ready', { value: true, selection })).status, 409)
+    const updated = await friendFeed.until(s => s[type] === value)
+    assert.equal(updated.selection, selection + 1)
+    for (const client of [owner, friend]) {
+      assert.equal((await send(client, 'ready', { value: true, selection: updated.selection })).status, 200)
+    }
+    assert.equal((await send(owner, 'start', { selection })).status, 409)
+    assert.equal((await send(owner, 'start', { selection: updated.selection })).status, 200)
+    ownerFeed.close()
+    friendFeed.close()
+  }
+
   for (const gameId of ['air-hockey', 'ping-pong']) {
     const sportHost = (await post('/api/rooms')).data
     const sportGuest = (await post('/api/rooms/' + sportHost.roomId + '/join')).data
     const sportHostEvents = await subscribe(sportHost)
-    const sportGuestEvents = await subscribe(sportGuest)
+    const sportGuestEvents = await subscribe(sportGuest, true)
     await sportHostEvents.until(bothConnected)
     assert.equal((await send(sportHost, 'select', { gameId })).status, 200)
     const { selection } = await sportGuestEvents.until(s => s.gameId === gameId)
@@ -459,4 +502,45 @@ test('полёт оценивает выбранный коридор для к�
   assert.equal(playAction(round, 'guest', 1, 2, boundary), true)
   advanceRound(round, round.waveEndsAt, ['host'], first)
   assert.deepEqual(round.scores, { host: 1, guest: 0 })
+})
+
+test('серия учитывает каждый результат один раз, зрители не получают закрытые поля', () => {
+  const series = newSeries()
+  assert.equal(new Set(series.games).size, 5)
+  const recap = { games: {}, results: { host: 0, guest: 0, draw: 0, 'team-loss': 0 } }
+  const room = { series, recap }
+  for (const kind of ['slash', 'flight', 'pulse', 'air-hockey', 'ping-pong']) {
+    room.launch = { id: randomUUID(), gameId: kind }
+    room.round = createRound(kind, Date.now())
+    room.round.finished = true
+    room.round.scores.host = 1
+    recordResult(room)
+    recordResult(room)
+  }
+  assert.equal(recap.lastSeries.host, 5)
+  assert.equal(series.results.length, 5)
+  for (const kind of ['sea-battle', 'uno', 'blackjack', 'spider-duel']) {
+    room.round = createRound(kind, Date.now())
+    assert.equal(spectatorState(room).round, null)
+  }
+})
+
+test('обложки каталога и геймпады доступны в сборке', async t => {
+  const { origin } = await startServer(t)
+  const games = await (await fetch(origin + '/catalog.json')).json()
+  assert.ok(games.length > 0)
+  const theme = await fetch(origin + '/app/console.css')
+  assert.equal(theme.status, 200)
+  assert.match(theme.headers.get('content-type'), /^text\/css/)
+  for (const route of ['/', '/analytics', '/leaderboard', '/chess/', '/checkers/', '/tic-tac-toe/']) {
+    const html = await (await fetch(origin + route)).text()
+    assert.ok(html.includes('/app/console.css') && html.includes('/app/brand-mark.svg'), route)
+  }
+  for (const path of ['/app/brand-mark.svg', '/app/wave.svg', '/app/duo.webp', ...games.map(game => game.cover)]) {
+    assert.ok(path)
+    const res = await fetch(origin + path)
+    assert.equal(res.status, 200, path)
+    assert.match(res.headers.get('content-type'), /^image\//, path)
+    assert.ok((await res.arrayBuffer()).byteLength > 0, path)
+  }
 })

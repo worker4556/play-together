@@ -7,7 +7,7 @@ export function playerProfile({ profile, name } = {}) {
   return { id, name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 24) : 'Игрок ' + id.slice(0, 6) }
 }
 
-function outcome(round) {
+export function outcome(round) {
   if (Number.isFinite(round.goal)) return round.scores.host + round.scores.guest >= round.goal ? 'team-win' : 'team-loss'
   const sideRole = side => side === 'w' ? round.colors.white : round.colors.black
   const state = round.chess || round.checkers

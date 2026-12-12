@@ -1,3 +1,4 @@
+import { newSeries, shuffled, recordResult, spectatorState } from './party.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -9,9 +10,14 @@ import { shoot } from './billiards.mjs'
 import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, recordRoomEvent } from './analytics.mjs'
 import { advanceRound, createRound, pauseRound, resumeRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, playSeaBattleAction, playCarcassonneAction, roundSnapshot } from './arcade.mjs'
 
+const tracks = ['lofi', 'neon', 'orbit']
 const assets = new Map([
+  ...tracks.map(id => ['/music/' + id + '.mp3', ['audio/mpeg', 'public/music/' + id + '.mp3']]),
+  ['/pages/room/music.js', ['text/javascript', 'public/pages/room/music.js']],
   ['/leaderboard', ['text/html', 'public/pages/leaderboard/index.html']],
   ['/pages/leaderboard/index.js', ['text/javascript', 'public/pages/leaderboard/index.js']],
+  ['/pages/room/voice.js', ['text/javascript', 'public/pages/room/voice.js']],
+  ['/pages/room/party.js', ['text/javascript', 'public/pages/room/party.js']],
   // FSD frontend
   ['/', ['text/html', 'public/pages/room/index.html']],
   ['/pages/room/index.js', ['text/javascript', 'public/pages/room/index.js']],
@@ -23,6 +29,9 @@ const assets = new Map([
   ['/shared/ui/icons.js', ['text/javascript', 'public/shared/ui/icons.js']],
   ['/shared/ui/game-icons.js', ['text/javascript', 'public/shared/ui/game-icons.js']],
   ['/app/styles.css', ['text/css', 'public/app/styles.css']],
+  ['/app/duo.webp', ['image/webp', 'public/app/duo.webp']],
+  ['/app/wave.svg', ['image/svg+xml', 'public/app/wave.svg']],
+  ['/app/console.css', ['text/css', 'public/app/console.css']],
   ['/app/brand-mark.svg', ['image/svg+xml', 'public/app/brand-mark.svg']],
   ['/app/fonts/Gilroy-Regular.woff2', ['font/woff2', 'public/app/fonts/Gilroy-Regular.woff2']],
   ['/app/fonts/Gilroy-Medium.woff2', ['font/woff2', 'public/app/fonts/Gilroy-Medium.woff2']],
@@ -58,9 +67,16 @@ const assets = new Map([
 }))
 const demo = process.argv.includes('--demo')
 function assetBody(entry) {
-  return demo ? readFileSync(entry.pathUrl) : entry.cached
+  return demo || !entry.cached ? readFileSync(entry.pathUrl) : entry.cached
 }
 const catalog = JSON.parse(assetBody(assets.get('/catalog.json')).toString('utf8'))
+for (const { cover } of catalog) {
+  if (!/^\/app\/covers\/[a-z0-9-]+\.(jpg|png)$/.test(cover)) continue
+  assets.set(cover, {
+    mime: cover.endsWith('.jpg') ? 'image/jpeg' : 'image/png',
+    pathUrl: new URL('public' + cover, import.meta.url),
+  })
+}
 const games = new Map(catalog.filter(game => !game.externalUrl).map(game => [game.id, game]))
 const rooms = new Map()
 const leaderboard = createLeaderboard(process.env.LEADERBOARD_FILE ?? 'leaderboard.ndjson')
@@ -99,7 +115,9 @@ async function readJson(req, allowEmpty = false) {
 
 function makeRoom() {
   return {
-    chat: [],
+    music: { track: tracks[0], startedAt: null, offset: 0, revision: 0 },
+    chat: [], votes: new Set(), watchers: new Set(), watchKey: randomUUID(), moves: 0,
+    recap: { games: {}, results: { host: 0, guest: 0, draw: 0, 'team-win': 0, 'team-loss': 0 } },
     id: randomUUID(), gameId: null, chooser: 'host', members: new Map(),
     sideChoice: 'random',
     symbolChoice: 'random',
@@ -117,10 +135,15 @@ function addMember(room, role, identity) {
 
 function publicState(room, viewer) {
   return {
-    chat: room.chat,
+    music: room.music,
+    chat: room.chat, votes: [...room.votes], series: room.series, recap: room.recap,
+    watchKey: viewer.role === 'host' ? room.watchKey : undefined, watching: room.watchers.size,
+    match: room.match, picking: !!room.deck,
+    card: room.deck?.[room.picks[viewer.role].length],
+    progress: room.picks?.[viewer.role].length,
     id: room.id, version: room.version, selection: room.selection, gameId: room.gameId, chooser: room.chooser,
-    members: [...room.members.values()].map(({ id, role, ready, stream }) => ({
-      id, role, ready, connected: !!stream,
+    members: [...room.members.values()].map(({ id, role, ready, stream, voice }) => ({
+      id, role, ready, voice, connected: !!stream,
     })),
     launch: room.launch, round: roundSnapshot(room.round, viewer?.role), serverTime: Date.now(),
     sideChoice: room.sideChoice,
@@ -130,16 +153,35 @@ function publicState(room, viewer) {
   }
 }
 
-function broadcast(room) {
+function broadcast(room, sportTick = false) {
   room.version += 1
+  if (room.watchers.size) {
+    const frame = 'data: ' + JSON.stringify(spectatorState(room)) + '\n\n'
+    for (const watcher of room.watchers) {
+      if (!watcher.writableNeedDrain) watcher.write(frame)
+    }
+  }
+  const frame = sportTick && 'event: frame\ndata: ' + JSON.stringify({
+    version: room.version, launchId: room.launch.id, round: roundSnapshot(room.round),
+  }) + '\n\n'
   for (const player of room.members.values()) {
-    player.stream?.res.write('data: ' + JSON.stringify(publicState(room, player)) + '\n\n')
+    const stream = player.stream
+    if (!stream) continue
+    if (frame && stream.frames) {
+      // A newer position supersedes a queued tick. Always deliver lobby and finish events.
+      if (!stream.res.writableNeedDrain) stream.res.write(frame)
+    } else {
+      stream.res.write('data: ' + JSON.stringify(publicState(room, player)) + '\n\n')
+    }
   }
 }
 
 function event(room, name, member, detail) {
   if (name === 'start') leaderboard.start(room)
-  if (name === 'finish') leaderboard.finish(room)
+  if (name === 'finish') {
+    recordResult(room)
+    leaderboard.finish(room)
+  }
   recordRoomEvent(room, name, member?.role, detail, performance.now())
   room.log.push({ n: room.version, at: new Date().toISOString(), name, role: member?.role, detail })
   if (room.log.length > 100) room.log.shift()
@@ -152,7 +194,7 @@ function updateBoard(room, now) {
   if (room.round.finished) {
     return event(room, 'finish', null, { score: room.round.scores.host + room.round.scores.guest })
   }
-  broadcast(room)
+  broadcast(room, !!room.round.sport)
 }
 
 function scheduleRound(room, round) {
@@ -172,6 +214,8 @@ function disconnect(room, member, stream) {
     updateBoard(room, now)
     if (pauseRound(room.round, now)) clearTimeout(room.roundTimer)
   }
+  member.voice = null
+  room.votes.clear()
   member.stream = null
   member.ready = false
   member.lostAt = performance.now()
@@ -179,11 +223,12 @@ function disconnect(room, member, stream) {
   stream.res.end()
 }
 
-function connect(room, member, res) {
+function connect(room, member, res, frames) {
   const previous = member.stream
-  const stream = { res, lastPulse: performance.now() }
+  const stream = { res, frames, lastPulse: performance.now() }
+  member.voice = null
   member.stream = stream
-  previous?.res.end()
+  previous?.res.end('event: replaced\ndata: {}\n\n')
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'X-Accel-Buffering': 'no',
@@ -192,7 +237,7 @@ function connect(room, member, res) {
   res.write('retry: 500\n\n')
   res.on('close', () => disconnect(room, member, stream))
   if (previous) {
-    res.write('data: ' + JSON.stringify(publicState(room, member)) + '\n\n')
+    broadcast(room)
     return
   }
   const offlineMs = member.lostAt === null ? null : Math.round(performance.now() - member.lostAt)
@@ -203,7 +248,117 @@ function connect(room, member, res) {
   event(room, offlineMs === null ? 'connect' : 'reconnect', member, offlineMs === null ? undefined : { offlineMs })
 }
 
+function choose(room, member, gameId) {
+  room.gameId = gameId
+  room.selection++
+  room.sideChoice = room.symbolChoice = 'random'
+  for (const player of room.members.values()) player.ready = false
+  if (gameId) event(room, 'select', member, { gameId })
+  else broadcast(room)
+}
+
 function apply(room, member, data) {
+  if (data.type === 'music') {
+    if (member.role !== 'host') throw new RequestError(403, 'Музыкой управляет ведущий.')
+    if (!tracks.includes(data.track) || typeof data.playing !== 'boolean') {
+      throw new RequestError(400, 'Выберите трек из списка.')
+    }
+    const music = room.music
+    if (data.revision !== music.revision) throw new RequestError(409, 'Плеер уже обновился.')
+    const now = Date.now()
+    const elapsed = music.startedAt === null ? 0 : now - music.startedAt
+    music.offset = data.track === music.track ? music.offset + elapsed : 0
+    music.startedAt = data.playing ? now : null
+    music.track = data.track
+    music.revision++
+    return broadcast(room)
+  }
+  if (data.type === 'vote') {
+    if (!room.round?.finished || room.series || room.launch.id !== data.launchId ||
+        ![...room.members.values()].every(player => player.stream)) {
+      throw new RequestError(409, 'Для реванша нужны оба игрока и завершённая игра.')
+    }
+    if (data.value === true) room.votes.add(member.role)
+    else room.votes.delete(member.role)
+    if (room.votes.size < 2) return broadcast(room)
+    const host = [...room.members.values()].find(player => player.role === 'host')
+    room.launch = room.round = null
+    room.selection++
+    for (const player of room.members.values()) player.ready = true
+    event(room, 'rematch', host)
+    return apply(room, host, { type: 'start' })
+  }
+  if (data.type === 'advance') {
+    if (member.role !== 'host' || !room.series || !room.round?.finished || data.launchId !== room.launch.id) {
+      throw new RequestError(409, 'Этап недоступен.')
+    }
+    const next = room.series.games[room.series.results.length]
+    room.launch = room.round = null
+    if (!next) room.series = null
+    return choose(room, member, next || null)
+  }
+  if (['party', 'pick', 'cancelMode'].includes(data.type)) {
+    if (member.role !== 'host' || room.launch || data.selection !== room.selection) {
+      throw new RequestError(409, 'Обновите выбор в лобби.')
+    }
+    if (data.type !== 'cancelMode' && (room.series || room.deck)) throw new RequestError(409, 'Режим уже выбран.')
+    room.match = null
+    room.series = data.type === 'party' ? newSeries() : null
+    room.deck = data.type === 'pick' ? shuffled(games.keys()) : null
+    room.picks = room.deck ? { host: [], guest: [] } : null
+    return choose(room, member, room.series?.games[0] || null)
+  }
+  if (data.type === 'swipe') {
+    const picks = room.picks?.[member.role]
+    if (!room.deck || data.selection !== room.selection || !data.gameId ||
+        room.deck[picks.length] !== data.gameId || typeof data.like !== 'boolean') {
+      throw new RequestError(409, 'Карточка уже сменилась.')
+    }
+    picks.push(data.like)
+    const { host, guest } = room.picks
+    const index = picks.length - 1
+    if (host[index] && guest[index]) {
+      room.match = 'found'
+      room.deck = room.picks = null
+      return choose(room, member, data.gameId)
+    }
+    if (Math.min(host.length, guest.length) === room.deck.length) {
+      room.match = 'empty'
+      room.deck = room.picks = null
+      return choose(room, member, null)
+    }
+    return broadcast(room)
+  }
+  if ((room.series || room.deck) && ['select', 'next', 'rematch'].includes(data.type)) {
+    throw new RequestError(409, 'Сначала завершите текущий режим.')
+  }
+  if (data.type === 'voice') {
+    if (data.call !== null && !validId(data.call)) throw new RequestError(400, 'Ошибка канала.')
+    member.voice = data.call
+    broadcast(room)
+    return
+  }
+  if (data.type === 'signal' || data.type === 'ping') {
+    const peer = [...room.members.values()].find(player => player !== member)
+    if (!peer?.stream) throw new RequestError(409, 'Друг вне сети.')
+    let payload
+    if (data.type === 'ping') {
+      if (!['go', 'wait', 'nice'].includes(data.key)) throw new RequestError(400, 'Неизвестный сигнал.')
+      if (Date.now() - (member.lastPing ?? 0) < 1200) throw new RequestError(429, 'Секунду…')
+      member.lastPing = Date.now()
+      payload = { key: data.key }
+    } else {
+      if (!member.voice || member.voice !== data.from || !peer.voice || peer.voice !== data.to) {
+        throw new RequestError(409, 'Канал закрыт.')
+      }
+      if (typeof data.sdp !== 'string' || !/^m=audio /m.test(data.sdp) || /^m=(?!audio )/m.test(data.sdp)) {
+        throw new RequestError(400, 'Ожидалось аудио.')
+      }
+      payload = { from: member.voice, to: peer.voice, sdp: data.sdp }
+    }
+    peer.stream.res.write('event: ' + data.type + '\ndata: ' + JSON.stringify(payload) + '\n\n')
+    return
+  }
   if (data.type === 'chat') {
     if (!room.launch) throw new RequestError(409, 'Чат доступен после начала игры.')
     const text = typeof data.text === 'string' ? data.text.trim() : ''
@@ -229,6 +384,7 @@ function apply(room, member, data) {
     if (accepted) {
       round.finished = round.cards.finished
       round.scores = round.cards.scores
+      room.moves++
       recordPlay(room, member.role)
       if (round.finished) event(room, 'finish', null, { result: 'Карточная партия завершена' })
       else broadcast(room)
@@ -321,6 +477,7 @@ function apply(room, member, data) {
     if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
     const accepted = playUnoAction(room.round, member.role, data)
     if (accepted) {
+      room.moves++
       if (data.kind === 'play') recordPlay(room, member.role)
       if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.uno.status })
       else broadcast(room)
@@ -331,6 +488,7 @@ function apply(room, member, data) {
     if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
     const accepted = playSeaBattleAction(room.round, member.role, data)
     if (accepted) {
+      room.moves++
       if (data.kind === 'fire') recordPlay(room, member.role)
       if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.seaBattle.status })
       else broadcast(room)
@@ -347,12 +505,17 @@ function apply(room, member, data) {
     }
     return { accepted }
   }
+  if (['start', 'select', 'sideChoice', 'symbolChoice', 'next'].includes(data.type) &&
+      data.selection !== undefined && data.selection !== room.selection) {
+    throw new RequestError(409, 'Выбор изменился. Проверьте игру и настройки.')
+  }
   if (data.type === 'sideChoice') {
     if (member.role !== 'host') throw new RequestError(403, 'Цвет выбирает ведущий.')
     if (!['chess', 'checkers', 'backgammon'].includes(room.gameId) || room.launch) throw new RequestError(409, 'Сначала выберите настольную игру.')
     if (!['host-white', 'host-black', 'random'].includes(data.value)) throw new RequestError(400, 'Неизвестный вариант цвета.')
     if (room.sideChoice === data.value) return
     room.sideChoice = data.value
+    room.selection++
     for (const player of room.members.values()) player.ready = false
     event(room, 'sideChoice', member, { value: data.value })
     return
@@ -363,6 +526,7 @@ function apply(room, member, data) {
     if (!['host-x', 'host-o', 'random'].includes(data.value)) throw new RequestError(400, 'Неизвестный символ.')
     if (room.symbolChoice === data.value) return
     room.symbolChoice = data.value
+    room.selection++
     for (const player of room.members.values()) player.ready = false
     event(room, 'symbolChoice', member, { value: data.value })
     return
@@ -372,6 +536,8 @@ function apply(room, member, data) {
     room.round = null
     room.selection += 1
     for (const player of room.members.values()) player.ready = false
+    room.votes.clear()
+    room.match = null
     if (data.type === 'next') {
       room.gameId = null
       room.chooser = room.chooser === 'host' ? 'guest' : 'host'
@@ -387,6 +553,7 @@ function apply(room, member, data) {
     const game = games.get(data.gameId)
     if (!game) throw new RequestError(400, 'Выберите игру из каталога.')
     if (room.gameId === game.id) return
+    room.match = null
     room.gameId = game.id
     if (!['chess', 'checkers', 'backgammon'].includes(game.id)) room.sideChoice = 'random'
     if (game.id !== 'tic-tac-toe') room.symbolChoice = 'random'
@@ -410,6 +577,8 @@ function apply(room, member, data) {
       throw new RequestError(409, 'Для старта оба игрока должны быть подключены и готовы.')
     }
     const id = randomUUID()
+    room.votes.clear()
+    room.moves = 0
     room.launch = { id, gameId: room.gameId, at: new Date().toISOString() }
     room.round = createRound(room.gameId, Date.now())
     if (room.gameId === 'blackjack') {
@@ -439,6 +608,9 @@ function apply(room, member, data) {
 
 setInterval(() => {
   for (const room of rooms.values()) {
+    for (const watcher of room.watchers) {
+      if (!watcher.writableNeedDrain) watcher.write(': heartbeat\n\n')
+    }
     for (const member of room.members.values()) {
       const stream = member.stream
       if (!stream) continue
@@ -500,19 +672,35 @@ const server = createServer(async (req, res) => {
       rooms.set(room.id, room)
       return json(res, 201, addMember(room, 'host', identity))
     }
-    const route = path.match(/^\/api\/rooms\/([a-f0-9-]{36})\/(join|events|pulse|command)$/)
+    const route = path.match(/^\/api\/rooms\/([a-f0-9-]{36})\/(join|events|pulse|command|watch)$/)
     if (route) {
       const [, id, action] = route
       const room = rooms.get(id)
       if (!room) throw new RequestError(404, 'Комната закрыта или сервер был перезапущен.')
+      if (action === 'watch' && method === 'GET') {
+        if (url.searchParams.get('key') !== room.watchKey) throw new RequestError(403, 'Ссылка недействительна.')
+        if (room.watchers.size >= 8) throw new RequestError(429, 'Все зрительские места заняты.')
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' })
+        room.watchers.add(res)
+        res.on('close', () => {
+          room.watchers.delete(res)
+          broadcast(room)
+        })
+        return broadcast(room)
+      }
       if (action === 'join' && method === 'POST') {
         const identity = await readJson(req, true)
+        if (room.guestEntry && identity.requestId === room.guestEntry.requestId) {
+          return json(res, 200, room.guestEntry.session)
+        }
         if (room.members.size === 2) throw new RequestError(409, 'В этой комнате уже два игрока.')
-        return json(res, 201, addMember(room, 'guest', identity))
+        const session = addMember(room, 'guest', identity)
+        if (validId(identity.requestId)) room.guestEntry = { requestId: identity.requestId, session }
+        return json(res, 201, session)
       }
       const member = room.members.get(url.searchParams.get('token'))
       if (!member) throw new RequestError(403, 'Гостевой доступ к комнате недействителен.')
-      if (action === 'events' && method === 'GET') return connect(room, member, res)
+      if (action === 'events' && method === 'GET') return connect(room, member, res, url.searchParams.get('frames') === '1')
       if (action === 'pulse' && method === 'POST') {
         if (member.stream) member.stream.lastPulse = performance.now()
         res.writeHead(204)
@@ -545,7 +733,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, {
         'Content-Type': type,
         'Content-Length': data.byteLength,
-        'Cache-Control': 'no-store',
+        'Cache-Control': entry.mime.startsWith('image/') ? 'private, max-age=300' : 'no-store',
       })
       return res.end(method === 'HEAD' ? undefined : data)
     }

@@ -46,7 +46,15 @@ const arts = {
     '<path d="M12 4.5v15M4.5 12h15" stroke="currentColor" stroke-width="1.5"/>',
 }
 
-export function gameCoverIcon(gameId, size = 40) {
-  const paths = arts[gameId] || arts.pulse
-  return wrapIcon(svg(paths, size), 'game-art')
+export function gameCoverIcon(game, size = 40) {
+  const fallback = () => wrapIcon(svg(arts[game.id] || arts.pulse, size), 'game-art')
+  if (!game.cover) return fallback()
+  const img = document.createElement('img')
+  img.className = 'game-cover-image'
+  img.alt = ''
+  img.decoding = 'async'
+  img.draggable = false
+  img.onerror = () => img.replaceWith(fallback())
+  img.src = game.cover
+  return img
 }

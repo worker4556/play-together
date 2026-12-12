@@ -12,15 +12,23 @@ function el(tag, className, text) {
 
 function nextStep(state, connected, host, chooser, bothReady, rejoined, me) {
   if (!connected) return 'Дождитесь восстановления связи.'
+  if (state.launch && !state.round.finished && state.members.some(member => !member.connected)) {
+    return state.round.sport || state.round.pausedAt != null
+      ? 'Раунд на паузе. Продолжим, когда оба будут на связи.'
+      : 'Друг потерял связь. Ждём возвращения в эту партию.'
+  }
+  if (state.picking) return state.card ? 'Оцените игру на карточке.' : 'Ждём друга.'
+  if (state.series && state.round?.finished) return state.series.results.length === 5 ? 'Серия завершена.' : 'Ведущий открывает следующий этап.'
   if (state.launch) {
     return state.round.finished
-      ? (host ? 'Можно сыграть ещё раз или передать выбор игры.' : 'Ведущий может повторить игру или передать вам выбор.')
+      ? 'Два голоса за реванш сразу запускают новую партию.'
       : (state.round.pausedAt != null ? 'Раунд на паузе. Продолжим, когда оба будут на связи.' : 'Раунд идёт.')
   }
+  if (state.members.length < 2) return 'Нажмите «Пригласить» и отправьте ссылку другу.'
+  if (state.members.some(member => !member.connected)) return 'Ждём восстановления связи у игрока.'
   if (!state.gameId) return chooser ? 'Выберите игру.' : 'Дождитесь выбора игры.'
   if (bothReady) return host ? 'Оба готовы. Можно начинать.' : 'Оба готовы. Ведущий запустит игру.'
-  if (state.members.length < 2) return 'Откройте ссылку приглашения во втором профиле.'
-  if (state.members.some(member => !member.connected)) return 'Ждём восстановления связи у игрока.'
+  if (me.ready) return 'Вы готовы. Ждём подтверждения друга.'
   if (rejoined && !me.ready) return 'Связь восстановлена. Нажмите «Готов» ещё раз, чтобы начать игру.'
   return 'Подтвердите готовность на обоих экранах.'
 }
@@ -43,6 +51,7 @@ function memberRow(member, role, me, { canInvite = false } = {}) {
   const isHost = role === 'host'
   const empty = !member
   const row = el('li', 'lobby-slot' + (empty ? ' empty' : ' filled'))
+  row.dataset.status = statusClass(member) || 'online'
   const title = empty
     ? 'Открытый слот'
     : (member.id === me.id ? 'Вы' : (isHost ? 'Ведущий' : 'Друг'))
@@ -51,7 +60,7 @@ function memberRow(member, role, me, { canInvite = false } = {}) {
   if (empty) {
     metaText = 'Пригласить друга'
   } else if (isHost && member.id === me.id) {
-    metaText = 'Ведущий'
+    metaText = 'Ведущий · ' + statusText(member)
   } else {
     metaText = statusText(member)
     metaClass += ' member-status ' + statusClass(member)
@@ -129,7 +138,9 @@ function buildGameCard(game, onSelect) {
   }
   const cover = el('span', 'game-cover')
   cover.setAttribute('aria-hidden', 'true')
-  cover.append(gameCoverIcon(game.id, 40))
+  const art = gameCoverIcon(game)
+  if (art.tagName === 'IMG') art.loading = 'lazy'
+  cover.append(art)
   const copy = el('span', 'game-copy')
   copy.append(
     el('strong', '', game.title),
@@ -153,9 +164,18 @@ function syncMembers(state, me, opts) {
   }).join('|')
   if (list.dataset.sync === next) return
   list.dataset.sync = next
-  list.replaceChildren(...['host', 'guest'].map(role =>
-    memberRow(state.members.find(m => m.role === role), role, me, opts),
-  ))
+  for (const [index, role] of ['host', 'guest'].entries()) {
+    const row = memberRow(state.members.find(m => m.role === role), role, me, opts)
+    const previous = list.children[index]
+    if (!previous) {
+      list.append(row)
+      continue
+    }
+    if (previous.dataset.status !== row.dataset.status || previous.classList.contains('changed')) {
+      row.classList.add('changed')
+    }
+    if (!previous.isEqualNode(row)) previous.replaceWith(row)
+  }
 }
 
 function syncEvents(log, games) {
@@ -207,16 +227,25 @@ export function renderRoom(ctx) {
   const host = me.role === 'host'
   const chooser = me.role === state.chooser
   const bothReady = state.members.length === 2 && state.members.every(m => m.connected && m.ready)
-  const canChoose = connected && chooser && !state.launch
+  const canChoose = connected && chooser && !state.launch && !state.series && !state.picking
   const query = (byId('lobby-search')?.value || '').trim().toLowerCase()
   const visibleGames = query
     ? games.filter(game =>
       [game.title, game.category, game.detail].join(' ').toLowerCase().includes(query))
     : games
 
+  const current = state.launch || bothReady ? 3 : state.members.length < 2 ? 0 : !state.gameId ? 1 : 2
+  document.querySelectorAll('.steps li').forEach((item, index) => {
+    item.classList.toggle('done', index < current || !!state.launch)
+    if (index === current) item.setAttribute('aria-current', 'step')
+    else item.removeAttribute('aria-current')
+  })
+  byId('pick-game').hidden = !canChoose || !!state.gameId
+  byId('no-games').hidden = visibleGames.length > 0
+  byId('reset-search').hidden = !query
   syncCatalog(visibleGames, {
     selectedId: state.gameId,
-    locked: !canChoose,
+    locked: !canChoose || pending,
     onSelect,
   })
 
@@ -227,9 +256,10 @@ export function renderRoom(ctx) {
   byId('symbol-choice').value = state.symbolChoice || 'random'
   byId('symbol-choice').disabled = !host || !connected || pending
 
-  byId('game-selection').hidden = !!state.launch
+  byId('game-selection').hidden = !!state.launch || state.picking || !!state.series
   byId('catalog-hint').textContent = chooser ? 'Сейчас ваш ход выбрать игру.' : 'Следующую игру выбирает напарник.'
-  byId('hint').textContent = nextStep(state, connected, host, chooser, bothReady, rejoined, me)
+  const hint = nextStep(state, connected, host, chooser, bothReady, rejoined, me)
+  if (byId('hint').textContent !== hint) byId('hint').textContent = hint
   byId('invite').hidden = !host
   byId('invite').disabled = !connected
   byId('invite-url').value = inviteUrl(session, state)
@@ -237,18 +267,27 @@ export function renderRoom(ctx) {
   byId('room-title').textContent = (games.find(g => g.id === state.gameId)?.title) || 'Ожидание выбора'
   syncMembers(state, me, { canInvite: host && connected })
 
-  byId('ready').hidden = !!state.launch
+  byId('ready').hidden = !!state.launch || !state.gameId
   byId('ready').disabled = !connected || pending || !state.gameId
   byId('ready').textContent = me.ready ? 'Снять готовность' : 'Готов'
-  byId('start').hidden = !host || !!state.launch
+  byId('start').hidden = !host || !!state.launch || !state.gameId
   byId('start').disabled = !connected || pending || !bothReady
-  byId('next').hidden = !host || !state.round?.finished
+  byId('next').hidden = !!state.series || !host || !state.round?.finished
   byId('next').textContent = state.chooser === 'host' ? 'Передать выбор другу' : 'Вернуть выбор ведущему'
   byId('next').disabled = !connected || pending
-  byId('rematch').hidden = !host || !state.round?.finished
+  byId('rematch').hidden = !!state.series || !state.round?.finished
+  byId('rematch').textContent = state.votes.includes(me.role) ? 'Отменить голос · 1/2' : 'Реванш · ' + state.votes.length + '/2'
   byId('rematch').disabled = !connected || pending
 
-  byId('launch').hidden = !state.launch
+  const launch = byId('launch')
+  launch.hidden = !state.launch
+  const launchId = state.launch?.id || ''
+  if (launch.dataset.round !== launchId) {
+    launch.dataset.round = launchId
+    if (launchId && !state.round.finished) {
+      requestAnimationFrame(() => launch.scrollIntoView({ block: 'start' }))
+    }
+  }
   showArcade(state, me.role, connected, boardInputs(sendBoard))
 
   if (state.launch) {

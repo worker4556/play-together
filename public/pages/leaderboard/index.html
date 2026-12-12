@@ -4,14 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Таблица лидеров · Играем вместе</title>
+  <link rel="icon" href="/app/brand-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app/styles.css">
+  <link rel="stylesheet" href="/app/console.css">
+  <meta name="theme-color" content="#041736">
   <script type="module" src="/pages/leaderboard/index.js"></script>
 </head>
-<body>
+<body class="play">
+  <header class="site-header">
+    <a href="/" class="brand" aria-label="Играем вместе, главная">
+      <img class="brand-logo" src="/app/brand-mark.svg" alt="">
+      <span class="brand-name">Играем вместе</span>
+    </a>
+    <nav class="header-actions" aria-label="Разделы">
+      <a class="ghost" href="/analytics">Аналитика</a>
+      <a class="ghost" href="/leaderboard" aria-current="page">Рейтинг</a>
+    </nav>
+  </header>
+
   <main class="leaderboard-page">
-    <a href="/">Играем вместе</a>
     <h1>Таблица лидеров</h1>
-    <p>Победа — 3 очка, ничья — 1, поражение — 0. В командных играх каждый получает 3 очка за выполнение общей цели.</p>
+    <p class="muted">За победу игрок получает 3 очка, за ничью 1. В командных играх за общую победу каждый получает 3 очка.</p>
     <label>Зачёт <select id="leaderboard-game"><option value="">Общий, по всем играм</option></select></label>
     <p id="leaderboard-status" role="status"></p>
     <div class="leaderboard-scroll">

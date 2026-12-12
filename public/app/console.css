@@ -1,0 +1,74 @@
+/* Shared console shell, including the three standalone boards. */
+:root {
+  --ocean:radial-gradient(ellipse at 79% 33%,#1857ca 0,#082f88 30%,transparent 65%),
+    linear-gradient(135deg,#04132d,#051e55 55%,#010e30);
+  --accent:#ff8955;
+  color-scheme:dark;
+}
+.play .site-header, body.crm .site-header, .board-nav {
+  padding-inline:max(16px,calc((100% - 1068px)/2));
+}
+.play .ghost[aria-current] { color:#fff; box-shadow:inset 0 -3px var(--accent); border-radius:0 }
+.play .site-header .brand { color:#fff }
+.play :is(.panel,.lobby-card,.kpi,.crm-panel,.leaderboard-scroll) {
+  border:1px solid #b5d6ff26; background:#071e46ed; border-radius:18px;
+}
+.play :is(.game,.game:disabled,#pick-card) { background:var(--surface-2) }
+.play .game:enabled:hover,.play .secondary:enabled:hover,.play a.secondary:hover { background:#23518e }
+.play :is(.kpi .label,.kicker,.crm-table th) {
+  letter-spacing:0; text-transform:none; font-weight:600; color:var(--mute);
+}
+.play :is(.crm-top h1,.leaderboard-page h1,.room-hero h1) {
+  font-size:clamp(28px,4vw,40px); line-height:1.15; letter-spacing:-.03em; margin:0 0 8px;
+}
+.play .kpi .value { font-weight:600; overflow-wrap:anywhere; color:#fff }
+.play .kpi:first-child .value { color:var(--accent) }
+.play .crm-shell,.play .leaderboard-page,.play #main:has(#entry[hidden]) {
+  padding:32px 16px 64px; max-width:1100px;
+}
+.play .crm-panel { min-width:0 }
+.play .leaderboard-page p { margin:8px 0 16px }
+.play .leaderboard-page label { display:flex; flex-wrap:wrap; align-items:center; gap:12px; font-weight:600 }
+.play :is(select,#room-chat-input) {
+  background:var(--surface-2); color:var(--text); font:inherit; border:1px solid #b5d6ff40;
+  border-radius:10px; padding:10px 12px; max-width:100%;
+}
+.play :focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+.play .leaderboard-scroll { padding:16px 20px; margin:16px auto }
+.play .leaderboard-page caption { font-size:22px; padding:0 0 16px; font-weight:600 }
+.play .leaderboard-page :is(th,td) { padding:12px; border-bottom:1px solid #d5e5ff1c; font-variant-numeric:tabular-nums }
+.play .leaderboard-page th { background:var(--surface-2); color:var(--mute); font-weight:600 }
+.play #leaderboard-players tr:first-child td:first-child { color:var(--accent); font-weight:700 }
+.play .leaderboard-page tbody tr:hover { background:#d5e5ff0a }
+.play #room .steps li::before { background:#5073ab }
+.play #room .steps li.done::before { background:#59dba7 }
+.play #room .steps li[aria-current]:not(.done)::before { background:var(--accent) }
+.play #room .voice-controls, .play #room .music-controls { background:var(--surface) }
+.play #room .comms-row button:enabled:hover { background-color:#275998; color:white }
+.play .lobby-card-head .pill { color:#dae9ff }
+body.console-board { background:var(--ocean) fixed; color:#f5f9ff; font-family:system-ui,sans-serif; --gold:var(--accent) }
+.console-board::before { content:""; position:fixed; inset:0; pointer-events:none; background:url(/app/wave.svg) center/100% 100% no-repeat; opacity:.2; z-index:-1 }
+.board-nav { display:flex; align-items:center; flex-wrap:wrap; gap:16px; min-height:72px; background:#041736ed; border-bottom:1px solid #ffffff20 }
+.board-nav a { color:#d5e5ff; font-weight:500; text-decoration:none }
+.board-nav a:first-child { display:flex; align-items:center; gap:10px; margin-right:auto; font-size:19px; font-weight:600; color:white }
+.board-nav img { width:36px }
+.board-nav a:hover { color:var(--accent) }
+.console-board h1 { font:600 clamp(28px,4vw,40px)/1.15 system-ui; letter-spacing:-.03em }
+.console-board header { flex-wrap:wrap; gap:12px }
+.console-board header p { color:#d5e5ff; text-transform:none; letter-spacing:0; font-size:15px }
+.console-board header :is(#newGame,#new-game) { background:var(--accent); color:#201712; border:0; padding:12px 16px; font-weight:600; border-radius:10px }
+.console-board :is(.status-card,.history-card),.console-board:not(.chess) aside { background:#071e46; border:1px solid #b5d6ff33; color:white }
+.console-board aside :is(p,ol) { color:#d5e5ff }
+@media (max-width:720px) {
+  .board-nav { gap:8px; padding-block:8px }
+  .board-nav a,.board-nav a:first-child { font-size:14px }
+  .board-nav img { width:28px }
+  .play .crm-shell,.play .leaderboard-page,.play #main:has(#entry[hidden]) { padding-top:20px }
+  .play .crm-kpis { gap:10px }
+  .play :is(.kpi,.crm-panel,.leaderboard-scroll) { padding:12px }
+  .play .kpi .value { font-size:24px; line-height:1.22 }
+  .play .kpi :is(.label,.hint) { font-size:14px; line-height:1.35 }
+  .play .header-actions { max-width:100% }
+  .play .site-header { gap:4px 12px }
+  .play .leaderboard-page caption { font-size:19px }
+}

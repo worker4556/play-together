@@ -4,28 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Аналитика · Играем вместе</title>
+  <link rel="icon" href="/app/brand-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app/styles.css">
+  <link rel="stylesheet" href="/app/console.css">
+  <meta name="theme-color" content="#041736">
   <script type="module" src="/pages/analytics/index.js"></script>
 </head>
-<body class="crm">
+<body class="play crm">
   <header class="site-header">
-    <a href="/" class="brand" aria-label="Играем вместе">
-      <svg class="brand-logo" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-        <rect x="2" y="8" width="24" height="13" rx="6.5" fill="#FFCC00"/>
-        <circle cx="9.5" cy="14.5" r="3.75" fill="#3B82F6"/>
-        <circle cx="18.75" cy="14.5" r="3" fill="#EF4444"/>
-      </svg>
+    <a href="/" class="brand" aria-label="Играем вместе, главная">
+      <img class="brand-logo" src="/app/brand-mark.svg" alt="">
       <span class="brand-name">Играем вместе</span>
     </a>
-    <div class="header-actions">
-      <a class="ghost" href="/">К комнатам</a>
-      <a class="primary header-cta" href="/">
-        <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
-          <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-        </svg>
-        Создать комнату
-      </a>
-    </div>
+    <nav class="header-actions" aria-label="Разделы">
+      <a class="ghost" href="/analytics" aria-current="page">Аналитика</a>
+      <a class="ghost" href="/leaderboard">Рейтинг</a>
+    </nav>
   </header>
 
   <main class="crm-shell">

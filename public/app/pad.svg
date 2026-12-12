@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 236" fill="none">
+  <defs>
+    <linearGradient id="face" x2=".22" y2="1">
+      <stop stop-color="#ffab70"/><stop offset=".46" stop-color="#ff8247"/><stop offset="1" stop-color="#ed5d28"/>
+    </linearGradient>
+    <path id="case" d="M92 22H268Q311 22 324 74L351 176C360 215 322 229 296 204L245 153H115L64 204C38 229 0 215 9 176L36 74Q49 22 92 22Z"/>
+    <path id="cross" d="M80 53h21v24h24v21h-24v24H80V98H56V77h24Z"/>
+    <g id="key">
+      <circle r="19" fill="#c3441c" stroke="#ffa66b" stroke-width="2"/>
+      <circle r="16" fill="#111218"/>
+      <circle cy="-4" r="15" fill="#31343b" stroke="#18181c" stroke-width="2"/>
+      <path d="M-11-12Q0-25 11-12" stroke="#53545a" stroke-width="2"/>
+    </g>
+  </defs>
+  <g stroke="#0f1014" stroke-width="5">
+    <rect x="57" y="12" width="72" height="28" rx="12" fill="#484a4e"/>
+    <rect x="231" y="12" width="72" height="28" rx="12" fill="#484a4e"/>
+    <use href="#case" y="12" fill="#9c341e"/>
+    <use href="#case" fill="url(#face)"/>
+  </g>
+  <path d="M27 130L42 73Q55 28 92 28H268Q306 28 318 73L333 130" stroke="#ffc99a" stroke-width="3" opacity=".8"/>
+  <circle cx="90" cy="88" r="46" stroke="#b7401e" fill="#e8612b"/>
+  <use href="#cross" y="4" fill="#14151a" stroke="#14151a" stroke-linejoin="round" stroke-width="5"/>
+  <use href="#cross" fill="#303238" stroke="#191a1d" stroke-linejoin="round" stroke-width="3"/>
+  <circle cx="90" cy="87" r="8" fill="#242529"/>
+  <use href="#key" x="244" y="89"/><use href="#key" x="298" y="89"/>
+  <use href="#key" x="271" y="60"/><use href="#key" x="271" y="118"/>
+  <g stroke="#28282a" stroke-width="9" stroke-linecap="round">
+    <path d="M150 109l15-7m25 7 15-7"/>
+  </g>
+  <path stroke="#b64723" stroke-width="3" d="M157 57h46m-46 6h46m-46 6h46"/>
+  <circle cx="180" cy="131" r="4" fill="#fff1d2"/>
+</svg>

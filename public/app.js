@@ -134,6 +134,11 @@ function backgammonMove(from, to, die) {
   post(path('command'), { id: commandId(), type: 'backgammonMove', launchId: state.launch.id, from, to, die }).catch(() => {})
 }
 
+function unoInput(action) {
+  if (!connected || !state.round || state.round.finished) return
+  post(path('command'), { id: commandId(), type: 'uno', launchId: state.launch.id, ...action }).catch(() => {})
+}
+
 async function command(body, replay = false) {
   if (!connected || pending) return
   pending = true
@@ -221,7 +226,7 @@ function render() {
   byId('next').textContent = state.chooser === 'host' ? 'Передать выбор другу' : 'Вернуть выбор ведущему'
   byId('next').disabled = !connected || pending
   byId('launch').hidden = !state.launch
-  showArcade(state, me.role, connected, { arcade: arcadeInput, chess: chessInput, checkers: checkersInput, ticTacToe: ticTacToeInput, backgammonRoll, backgammonMove })
+  showArcade(state, me.role, connected, { arcade: arcadeInput, chess: chessInput, checkers: checkersInput, ticTacToe: ticTacToeInput, backgammonRoll, backgammonMove, uno: unoInput })
   if (state.launch) {
     const game = games.find(game => game.id === state.launch.gameId)
     byId('launch-label').textContent = 'Старт ' + state.launch.id.slice(0, 8).toUpperCase()

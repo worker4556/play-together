@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { performance } from 'node:perf_hooks'
 import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, recordRoomEvent } from './analytics.mjs'
-import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, roundSnapshot } from './arcade.mjs'
+import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, roundSnapshot } from './arcade.mjs'
 
 const assets = new Map([
   ['/app.js', ['text/javascript', 'public/app.js']],
@@ -81,13 +81,13 @@ function addMember(room, role) {
   return { roomId: room.id, token, memberId: id }
 }
 
-function publicState(room) {
+function publicState(room, viewer) {
   return {
     id: room.id, version: room.version, selection: room.selection, gameId: room.gameId, chooser: room.chooser,
     members: [...room.members.values()].map(({ id, role, ready, stream }) => ({
       id, role, ready, connected: !!stream,
     })),
-    launch: room.launch, round: roundSnapshot(room.round), serverTime: Date.now(),
+    launch: room.launch, round: roundSnapshot(room.round, viewer?.role), serverTime: Date.now(),
     sideChoice: room.sideChoice,
     symbolChoice: room.symbolChoice,
     log: room.log.slice(-30),
@@ -97,8 +97,9 @@ function publicState(room) {
 
 function broadcast(room) {
   room.version += 1
-  const message = 'data: ' + JSON.stringify(publicState(room)) + '\n\n'
-  for (const player of room.members.values()) player.stream?.res.write(message)
+  for (const player of room.members.values()) {
+    player.stream?.res.write('data: ' + JSON.stringify(publicState(room, player)) + '\n\n')
+  }
 }
 
 function event(room, name, member, detail) {
@@ -118,7 +119,7 @@ function updateBoard(room, now) {
 }
 
 function scheduleRound(room, round) {
-  if (round.finished || ['chess', 'checkers', 'tic-tac-toe', 'backgammon'].includes(round.kind)) return
+  if (round.finished || ['chess', 'checkers', 'tic-tac-toe', 'backgammon', 'uno'].includes(round.kind)) return
   setTimeout(() => {
     if (room.round !== round) return
     updateBoard(room, Date.now())
@@ -148,7 +149,7 @@ function connect(room, member, res) {
   res.write('retry: 500\n\n')
   res.on('close', () => disconnect(room, member, stream))
   if (previous) {
-    res.write('data: ' + JSON.stringify(publicState(room)) + '\n\n')
+    res.write('data: ' + JSON.stringify(publicState(room, member)) + '\n\n')
     return
   }
   const offlineMs = member.lostAt === null ? null : Math.round(performance.now() - member.lostAt)
@@ -225,6 +226,16 @@ function apply(room, member, data) {
     if (accepted) {
       recordPlay(room, member.role)
       if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.backgammon.status })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
+  if (data.type === 'uno') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = playUnoAction(room.round, member.role, data)
+    if (accepted) {
+      if (data.kind === 'play') recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.uno.status })
       else broadcast(room)
     }
     return { accepted }

@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { performance } from 'node:perf_hooks'
-import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction } from './arcade.mjs'
+import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, roundSnapshot } from './arcade.mjs'
 
 async function startServer(t, pilotKey = '') {
   const server = spawn(process.execPath, ['server.mjs', '--demo'], {
@@ -262,6 +262,7 @@ test('два игрока проходят три игры, восстанавл
     ['checkers', 0, 0, 0, 0, 0],
     ['tic-tac-toe', 0, 0, 0, 0, 0],
     ['backgammon', 0, 0, 0, 0, 0],
+    ['uno', 0, 0, 0, 0, 0],
   ])
 })
 
@@ -320,6 +321,22 @@ test('нарды проверяют бросок, удар и возвращен
   assert.equal(rollBackgammonAction(round,'guest',[1,3]),true)
   assert.equal(playBackgammonAction(round,'guest','bar',0,1),true)
   assert.equal(round.backgammon.bar.b,0)
+})
+
+test('UNO скрывает руку соперника и оспаривает нелегальный Wild Draw Four', () => {
+  const round=createRound('uno',Date.now())
+  round.uno={deck:[0,1,2,3,4,5].map((id)=>({id:100+id,color:'yellow',value:String(id)})),discard:[{id:1,color:'red',value:'5'}],hands:{host:[{id:2,color:null,value:'wild4'},{id:3,color:'red',value:'7'}],guest:[{id:4,color:'blue',value:'2'}]},currentColor:'red',turn:'host',phase:'play',drawnCardId:null,pendingWild4:null,unoDeclared:{host:false,guest:false},history:[],status:'Ход ведущего',finished:false,winner:null,tentativeWinner:null}
+  const guestView=roundSnapshot(round,'guest').uno
+  assert.equal(guestView.hands,undefined)
+  assert.equal(guestView.hand.length,1)
+  assert.equal(guestView.opponentCount,2)
+  assert.equal(playUnoAction(round,'host',{kind:'declare'}),true)
+  assert.equal(playUnoAction(round,'host',{kind:'play',index:0,color:'blue'}),true)
+  assert.equal(round.uno.phase,'wild4')
+  assert.equal(playUnoAction(round,'guest',{kind:'play',index:0}),false)
+  assert.equal(playUnoAction(round,'guest',{kind:'wild4',challenge:true}),true)
+  assert.equal(round.uno.hands.host.length,5)
+  assert.equal(round.uno.turn,'guest')
 })
 
 test('полёт оценивает выбранный коридор для каждого игрока на границе волны', () => {

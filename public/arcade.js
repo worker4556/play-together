@@ -222,6 +222,27 @@ function paintBackgammon() {
   byId('arcade-result').hidden=!game.finished;byId('arcade-result').textContent=game.finished?game.status:''
 }
 
+const unoLabel={skip:'⊘',reverse:'↺',draw2:'+2',wild:'W',wild4:'+4'}
+function paintUno(){
+  const game=current.uno,isTurn=game.turn===player
+  board.className='arcade-board uno-board'
+  const top=document.createElement('div');top.className='uno-top'
+  top.innerHTML=`<div class="uno-opponent">Карты соперника <strong>${game.opponentCount}</strong></div><div class="uno-discard"></div>`
+  const card=game.discard.at(-1),discard=top.querySelector('.uno-discard');discard.className+=` uno-card ${card.color||'wild'}`;discard.textContent=unoLabel[card.value]||card.value
+  const controls=document.createElement('div');controls.className='uno-controls'
+  if(game.phase==='wild4'&&game.pendingWild4?.challenger===player){
+    const accept=document.createElement('button'),challenge=document.createElement('button');accept.className=challenge.className='secondary';accept.textContent='Принять +4';challenge.textContent='Оспорить +4';accept.onclick=()=>send.uno({kind:'wild4',challenge:false});challenge.onclick=()=>send.uno({kind:'wild4',challenge:true});controls.append(accept,challenge)
+  }else{
+    const draw=document.createElement('button');draw.className='secondary';draw.textContent=game.phase==='drawn'?'Оставить карту':'Взять карту';draw.disabled=!active||!isTurn||!['play','drawn'].includes(game.phase);draw.onclick=()=>send.uno({kind:game.phase==='drawn'?'keep':'draw'})
+    const declare=document.createElement('button');declare.className='uno-button';declare.textContent='UNO!';declare.disabled=!active||!isTurn||game.hand.length!==2||game.unoDeclared[player];declare.onclick=()=>send.uno({kind:'declare'});controls.append(draw,declare)
+  }
+  const hand=document.createElement('div');hand.className='uno-hand'
+  game.hand.forEach((item,index)=>{const button=document.createElement('button'),last=game.discard.at(-1),matches=!item.color||item.color===game.currentColor||item.value===last.value,drawnAllowed=game.phase!=='drawn'||item.id===game.drawnCardId;button.className=`uno-card ${item.color||'wild'}${item.id===game.drawnCardId?' drawn-card':''}`;button.textContent=unoLabel[item.value]||item.value;button.disabled=!active||!isTurn||!['play','drawn'].includes(game.phase)||!matches||!drawnAllowed;button.onclick=()=>{let color;if(!item.color){color=prompt('Выберите цвет: красный, жёлтый, зелёный или синий','красный');color=({красный:'red',жёлтый:'yellow',зелёный:'green',синий:'blue',red:'red',yellow:'yellow',green:'green',blue:'blue'})[String(color||'').toLowerCase()];if(!color)return}send.uno({kind:'play',index,color})};hand.append(button)})
+  board.append(top,controls,hand)
+  byId('arcade-wave').textContent=`Цвет: ${{red:'красный',yellow:'жёлтый',green:'зелёный',blue:'синий'}[game.currentColor]}`;byId('arcade-clock').textContent=game.status
+  byId('arcade-result').hidden=!game.finished;byId('arcade-result').textContent=game.finished?game.status:''
+}
+
 export function showArcade(snapshot, role, connected, action) {
   const changed = launch !== snapshot.launch?.id || current?.wave !== snapshot.round?.wave
   const finished = snapshot.round?.finished
@@ -238,7 +259,8 @@ export function showArcade(snapshot, role, connected, action) {
   const checkers = current.kind === 'checkers'
   const ticTacToe = current.kind === 'tic-tac-toe'
   const backgammon = current.kind === 'backgammon'
-  const boardGame = chess || checkers || ticTacToe || backgammon
+  const uno = current.kind === 'uno'
+  const boardGame = chess || checkers || ticTacToe || backgammon || uno
   byId('arcade-timer-bar').parentElement.hidden = boardGame
   byId('arcade-host').parentElement.parentElement.hidden = boardGame
   if (chess) {
@@ -256,6 +278,10 @@ export function showArcade(snapshot, role, connected, action) {
   }
   if (backgammon) {
     paintBackgammon()
+    return
+  }
+  if (uno) {
+    paintUno()
     return
   }
   if (previousState !== snapshot) {

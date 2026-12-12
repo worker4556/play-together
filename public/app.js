@@ -238,6 +238,7 @@ function render() {
   byId('launch').hidden = !state.launch
   showArcade(state, me.role, connected, { arcade: arcadeInput, chess: chessInput, checkers: checkersInput, ticTacToe: ticTacToeInput, backgammonRoll, backgammonMove, uno: unoInput, seaBattle: seaBattleInput, carcassonne: carcassonneInput,
     billiards: (angle, power) => post(path('command'), { id: commandId(), type: 'billiards', launchId: state.launch.id, angle, power }).catch(() => {}),
+    cards: (index, revision) => post(path('command'), { id: commandId(), type: 'cards', launchId: state.launch.id, index, revision }).catch(() => {}),
   })
   if (state.launch) {
     const game = games.find(game => game.id === state.launch.gameId)
@@ -266,7 +267,7 @@ function nextStep(host, chooser, bothReady) {
   if (!connected) return 'Дождитесь восстановления связи.'
   if (state.launch) return state.round.finished
     ? (host ? 'Передайте ход выбора следующему игроку.' : 'Ведущий передаст ход выбора.')
-    : 'Сыграйте на общий результат.'
+    : state.round.cards ? 'Доступные действия показаны под картами.' : 'Сыграйте на общий результат.'
   if (!state.gameId) return chooser ? 'Выберите игру.' : 'Дождитесь выбора игры.'
   if (bothReady) return host ? 'Оба готовы. Можно начинать.' : 'Оба готовы. Ведущий запустит игру.'
   if (state.members.length < 2) return 'Откройте ссылку приглашения во втором профиле.'

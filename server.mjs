@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { performance } from 'node:perf_hooks'
+import { playCards } from './cards.mjs'
 import { shoot } from './billiards.mjs'
 import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, recordRoomEvent } from './analytics.mjs'
 import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, playSeaBattleAction, playCarcassonneAction, roundSnapshot } from './arcade.mjs'
@@ -161,6 +162,19 @@ function connect(room, member, res) {
 }
 
 function apply(room, member, data) {
+  if (data.type === 'cards') {
+    const round = room.round
+    const accepted = !!round?.cards && room.launch.id === data.launchId &&
+      playCards(round.cards, member.role, data.index, data.revision)
+    if (accepted) {
+      round.finished = round.cards.finished
+      round.scores = round.cards.scores
+      recordPlay(room, member.role)
+      if (round.finished) event(room, 'finish', null, { result: 'Карточная партия завершена' })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
   if (data.type === 'billiards') {
     const accepted = !!room.round && room.launch.id === data.launchId &&
       shoot(room.round, member.role, data.angle, data.power)
@@ -334,6 +348,10 @@ function apply(room, member, data) {
     const id = randomUUID()
     room.launch = { id, gameId: room.gameId, at: new Date().toISOString() }
     room.round = createRound(room.gameId, Date.now())
+    if (room.gameId === 'blackjack') {
+      room.round.cards.turn = room.chooser
+      room.round.cards.dealer = room.chooser === 'host' ? 'guest' : 'host'
+    }
     if (['chess', 'checkers', 'backgammon'].includes(room.gameId)) {
       const white = room.sideChoice === 'random'
         ? (Math.random() < 0.5 ? 'host' : 'guest')

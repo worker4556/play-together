@@ -57,6 +57,8 @@ h2 { font-size: 1.4rem; letter-spacing: -.04em; line-height: 1.15; }
 .muted { color: var(--mute); font-size: .85rem; }
 #catalog-hint { margin-top: 6px; }
 .catalog { display: grid; gap: 8px; margin-top: 14px; }
+.cards-board { padding-top: 12px; }
+.cards-controls { display: flex; flex-wrap: wrap; gap: 8px; }
 .game {
   display: grid; grid-template-columns: 46px 1fr auto; gap: 12px; align-items: center;
   text-align: left; border: 1px solid var(--stroke); border-radius: 11px;

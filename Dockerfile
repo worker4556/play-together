@@ -7,6 +7,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 COPY server.mjs arcade.mjs analytics.mjs chess-engine.mjs checkers-engine.mjs tic-tac-toe-engine.mjs backgammon-engine.mjs uno-engine.mjs sea-battle-engine.mjs carcassonne-engine.mjs catalog.json ./
 COPY public/ ./public/
+COPY cards.mjs ./
 COPY billiards.mjs ./
 COPY chess/ ./chess/
 COPY checkers/ ./checkers/

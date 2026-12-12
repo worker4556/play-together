@@ -77,6 +77,7 @@ function targetLabel(target) {
 }
 
 function animate() {
+  if (current?.cards) return
   if (Array.isArray(current?.balls)) return
   if (!current || current.finished) return
   const now = syncedNow + performance.now() - syncedAt
@@ -326,6 +327,51 @@ function paintBilliards() {
   byId('arcade-result').textContent = host > guest ? 'Победил ведущий' : 'Победил друг'
 }
 
+const cardSuits = ['♥', '♦', '♣', '♠']
+function cardName(card) {
+  if (card == null) return '▧'
+  const rank = card % 13 + 1
+  return ({ 1: 'Т', 11: 'В', 12: 'Д', 13: 'К' }[rank] || rank) + cardSuits[Math.floor(card / 13)]
+}
+
+function paintCards() {
+  const game = current.cards
+  board.className = 'arcade-board cards-board'
+  board.replaceChildren()
+  function line(label, cards) {
+    const text = document.createElement('p')
+    text.textContent = label + cards.map(cardName).join('  ')
+    board.append(text)
+  }
+  if (game.hand.length) line('Ваша рука · ', game.hand)
+  if (game.top !== undefined) line('Верх сброса · ', [game.top])
+  if (game.shown.length) line('Открытые карты · ', game.shown)
+  if (game.pairs.length) line('На столе · ', game.pairs.flatMap(pair => pair.cover === undefined ? [pair.attack] : [pair.attack, pair.cover]))
+  if (game.trump !== null) line('Козырь · ' + cardSuits[game.trump], [])
+  if (current.kind === 'crazy-eights') line('Текущая масть · ' + cardSuits[game.chosenSuit], [])
+  if (game.total !== undefined) line((game.dealer === player ? 'Вы — дилер' : 'Вы — игрок') + ' · Очки: ' + game.total, [])
+  if (game.ownCount !== undefined) line('Ваши карты · ' + game.ownCount, [])
+  if (game.layout) {
+    line('Общие стопки · ' + game.layout.foundations.map((n,i) => cardSuits[i] + ' ' + n + '/26').join(' · '), [])
+    if (game.layout.waste !== undefined) line('Верх запаса · ', [game.layout.waste])
+    game.layout.columns.forEach((column, i) => line('Столбец ' + (i + 1) + ' · ', column))
+  }
+  const controls = document.createElement('div')
+  controls.className = 'cards-controls'
+  game.actions.forEach((move, index) => {
+    const button = document.createElement('button')
+    button.className = 'secondary'
+    button.textContent = [move.card === undefined ? '' : cardName(move.card), move.label, move.color === undefined ? '' : cardSuits[move.color]].filter(Boolean).join(' ')
+    button.disabled = !active
+    button.onclick = () => send.cards(index, game.revision)
+    controls.append(button)
+  })
+  board.append(controls)
+  byId('arcade-wave').textContent = current.finished ? 'Партия завершена' : game.actions.length ? 'Доступные действия' : 'Ждём друга'
+  byId('arcade-clock').textContent = `Карт у друга: ${game.opponentCount} · В колоде: ${game.stockCount}`
+  byId('arcade-result').textContent = game.winner ? (game.winner === player ? 'Вы победили' : 'Друг победил') : 'Ничья'
+}
+
 export function showArcade(snapshot, role, connected, action) {
   const changed = launch !== snapshot.launch?.id || current?.wave !== snapshot.round?.wave
   const finished = snapshot.round?.finished
@@ -346,9 +392,13 @@ export function showArcade(snapshot, role, connected, action) {
   const seaBattle = current.kind === 'sea-battle'
   const carcassonne = current.kind === 'carcassonne'
   const billiards = Array.isArray(current.balls)
-  const boardGame = chess || checkers || ticTacToe || backgammon || uno || seaBattle || carcassonne || billiards
+  const boardGame = chess || checkers || ticTacToe || backgammon || uno || seaBattle || carcassonne || billiards || !!current.cards
   byId('arcade-timer-bar').parentElement.hidden = boardGame
   byId('arcade-host').parentElement.parentElement.hidden = boardGame
+  if (current.cards) {
+    paintCards()
+    return
+  }
   if (billiards) {
     paintBilliards()
     return

@@ -29,6 +29,7 @@ const assets = new Map([
   ['/shared/ui/icons.js', ['text/javascript', 'public/shared/ui/icons.js']],
   ['/shared/ui/game-icons.js', ['text/javascript', 'public/shared/ui/game-icons.js']],
   ['/app/styles.css', ['text/css', 'public/app/styles.css']],
+  ['/app/duo.webp', ['image/webp', 'public/app/duo.webp']],
   ['/app/pad.svg', ['image/svg+xml', 'public/app/pad.svg']],
   ['/app/brand-mark.svg', ['image/svg+xml', 'public/app/brand-mark.svg']],
   ['/app/fonts/Gilroy-Regular.woff2', ['font/woff2', 'public/app/fonts/Gilroy-Regular.woff2']],
@@ -65,9 +66,16 @@ const assets = new Map([
 }))
 const demo = process.argv.includes('--demo')
 function assetBody(entry) {
-  return demo ? readFileSync(entry.pathUrl) : entry.cached
+  return demo || !entry.cached ? readFileSync(entry.pathUrl) : entry.cached
 }
 const catalog = JSON.parse(assetBody(assets.get('/catalog.json')).toString('utf8'))
+for (const { cover } of catalog) {
+  if (!/^\/app\/covers\/[a-z0-9-]+\.(jpg|png)$/.test(cover)) continue
+  assets.set(cover, {
+    mime: cover.endsWith('.jpg') ? 'image/jpeg' : 'image/png',
+    pathUrl: new URL('public' + cover, import.meta.url),
+  })
+}
 const games = new Map(catalog.filter(game => !game.externalUrl).map(game => [game.id, game]))
 const rooms = new Map()
 const leaderboard = createLeaderboard(process.env.LEADERBOARD_FILE ?? 'leaderboard.ndjson')
@@ -724,7 +732,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, {
         'Content-Type': type,
         'Content-Length': data.byteLength,
-        'Cache-Control': 'no-store',
+        'Cache-Control': entry.mime.startsWith('image/') ? 'private, max-age=300' : 'no-store',
       })
       return res.end(method === 'HEAD' ? undefined : data)
     }

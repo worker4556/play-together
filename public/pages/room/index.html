@@ -51,10 +51,30 @@
   <main id="main">
     <div id="notice" role="alert" hidden></div>
 
+    <div class="tide" aria-hidden="true">
+      <svg viewBox="0 0 1600 900" preserveAspectRatio="none" fill="none">
+        <defs>
+          <linearGradient id="surf">
+            <stop stop-color="#1263ff" stop-opacity=".55"/>
+            <stop offset=".36" stop-color="#42adff"/>
+            <stop offset=".75" stop-color="#6ceaff"/>
+            <stop offset="1" stop-color="#748cff"/>
+          </linearGradient>
+          <linearGradient id="sheet" x2="0" y2="1">
+            <stop stop-color="#157aff" stop-opacity=".05"/>
+            <stop offset=".72" stop-color="#0c72ff" stop-opacity=".58"/>
+            <stop offset="1" stop-color="#0064ff" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#sheet)" d="M-50 525C410 980 935 680 1650 140V450C1020 230 800 1060 -50 705Z"/>
+        <g stroke="url(#surf)" id="ripples"></g>
+        <path stroke="url(#surf)" stroke-width="2" d="M-50 525C410 980 935 680 1650 140"/>
+      </svg>
+    </div>
     <section id="entry" class="page-hero" aria-labelledby="entry-title">
       <div class="entry-copy">
         <h1 id="entry-title">Игра на двоих</h1>
-        <p id="entry-text" class="lede">Создайте комнату и отправьте ссылку другу. По ней вы сможете запускать разные игры вместе.</p>
+        <p id="entry-text" class="lede">Пригласите друга по ссылке. Меняйте игры, оставаясь в одной комнате.</p>
         <form id="entry-form">
           <label for="leaderboard-name">Имя в рейтинге</label>
           <input id="leaderboard-name" maxlength="24" autocomplete="nickname" placeholder="По желанию">
@@ -62,11 +82,7 @@
         </form>
       </div>
       <div class="duo" aria-hidden="true">
-        <svg viewBox="0 0 440 400" fill="none" stroke="#72757b" stroke-width="5" stroke-linecap="round">
-          <path d="M148 88C103 4 259 2 263 70S135 158 95 226C49 311 210 395 344 344S402 139 317 156Q264 165 285 232"/>
-        </svg>
-        <img src="/app/pad.svg" alt="" width="360" height="236">
-        <img src="/app/pad.svg" alt="" width="360" height="236">
+        <img src="/app/duo.webp" alt="" width="1280" height="1254" fetchpriority="high">
       </div>
     </section>
 
@@ -174,6 +190,7 @@
         </div>
         <p id="mode-note" role="status"></p>
         <div id="pick-card" hidden>
+          <div id="card-cover" aria-hidden="true"></div>
           <span class="kicker" id="card-index"></span>
           <h2 id="card-title"></h2>
           <p id="card-detail"></p>

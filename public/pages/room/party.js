@@ -1,3 +1,4 @@
+import { gameCoverIcon } from '/shared/ui/game-icons.js'
 import { byId } from '/shared/api/index.js'
 import { showArcade } from '/widgets/arcade/index.js'
 
@@ -124,6 +125,11 @@ export function setupParty(send) {
       note.textContent = id ? 'Свайп вправо — играем, влево — пропускаем. Выберем первое совпадение.' : 'Ждём выбор друга…'
       if (id) {
         const game = games.find(item => item.id === id)
+        const art = byId('card-cover')
+        if (art.dataset.game !== game.id) {
+          art.dataset.game = game.id
+          art.replaceChildren(gameCoverIcon(game))
+        }
         byId('card-index').textContent = game.category + ' · ' + (state.progress + 1) + '/' + games.length
         byId('card-title').textContent = game.title
         byId('card-detail').textContent = game.detail

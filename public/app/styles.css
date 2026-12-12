@@ -1362,10 +1362,37 @@ body.crm .site-header {
 #entry-form input { width:100%; min-width:0; padding:12px 16px; background:var(--surface); border:1px solid #ffffff24 }
 #entry-form input::placeholder { color:var(--mute-2) }
 #enter { margin-top:8px; min-height:52px; font-size:17px }
-.duo { position:relative; aspect-ratio:11/10 }
-.duo svg { width:100%; display:block }
-.duo img { position:absolute; width:64%; height:auto; left:6%; top:13%; transform:rotate(-18deg); filter:grayscale(1) brightness(1.48) }
-.duo img:last-child { left:34%; top:45%; transform:rotate(15deg); filter:none }
+.play:has(#entry:not([hidden])) {
+  background:radial-gradient(ellipse at 79% 33%, #1857ca 0, #082f88 30%, transparent 65%),
+    linear-gradient(135deg,#04132d,#051e55 55%,#010e30);
+}
+.play:has(#entry:not([hidden])) .site-header { background:transparent; border-color:#c8e3ff26; position:relative }
+.play:has(#entry:not([hidden])) .ghost, #entry-text { color:#d5e5ff }
+#entry { position:relative; z-index:1 }
+#entry-form input { background:#041736bf; border-color:#bbd9ff55 }
+#entry-form input::placeholder { color:#aec2da }
+#entry-form label { color:#e4edff }
+#enter { box-shadow:0 6px 24px #020d2a44 }
+.tide { position:fixed; inset:0; overflow:hidden; pointer-events:none }
+.tide:has(+ #entry[hidden]) { display:none }
+.tide svg { position:absolute; width:112%; height:100%; left:-6%; bottom:-3% }
+.duo { position:relative; aspect-ratio:1; width:100% }
+.duo img { display:block; width:100%; height:auto; filter:drop-shadow(0 24px 24px #010f3c80) }
+@media (prefers-reduced-motion:no-preference) {
+  .tide svg { animation:sea-breeze 15s ease-in-out infinite alternate }
+  @keyframes sea-breeze { to { transform:translate3d(-3%,-4%,0) scaleY(1.09) } }
+}
+.game-cover { position:relative; overflow:hidden }
+.game-cover-image { display:block; width:100%; height:100%; object-fit:cover }
+.game-cover .game-cover-image { position:absolute; inset:0 }
+.game.is-locked:disabled { opacity:.82 }
+.game.is-selected:disabled { opacity:1 }
+#pick-card { background:#222633 }
+#card-cover { border-radius:12px; overflow:hidden; aspect-ratio:16/9; margin-bottom:16px; display:grid; place-items:center }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .game-cover-image { transition:transform .28s var(--ease) }
+  .game:enabled:hover .game-cover-image { transform:scale(1.045) }
+}
 @media (max-width:720px) {
   .play .site-header { flex-direction:row; align-items:center; flex-wrap:wrap; gap:4px; padding:12px 16px }
   .play .header-left { flex:0 0 auto }
@@ -1378,7 +1405,9 @@ body.crm .site-header {
   .entry-copy { width:min(100%,400px) }
   #entry-form { max-width:none; margin-top:24px }
   #entry-text { font-size:16px; margin-top:12px }
-  .duo { width:min(65vw,32svh,272px) }
+  .duo { width:min(68vw,34svh,278px) }
+  .tide svg { height:52%; width:150%; top:1%; left:-30% }
+  .play:has(#entry:not([hidden])) { background:radial-gradient(ellipse at 80% 18%,#1957bd,transparent 52%),linear-gradient(#072969,#031334 72%) }
 }
 @media (max-height:540px) and (max-width:720px) { .duo { display:none } }
 

@@ -138,7 +138,9 @@ function buildGameCard(game, onSelect) {
   }
   const cover = el('span', 'game-cover')
   cover.setAttribute('aria-hidden', 'true')
-  cover.append(gameCoverIcon(game.id, 40))
+  const art = gameCoverIcon(game)
+  if (art.tagName === 'IMG') art.loading = 'lazy'
+  cover.append(art)
   const copy = el('span', 'game-copy')
   copy.append(
     el('strong', '', game.title),

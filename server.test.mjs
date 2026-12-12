@@ -524,3 +524,16 @@ test('серия учитывает каждый результат один р�
     assert.equal(spectatorState(room).round, null)
   }
 })
+
+test('обложки каталога и геймпады доступны в сборке', async t => {
+  const { origin } = await startServer(t)
+  const games = await (await fetch(origin + '/catalog.json')).json()
+  assert.ok(games.length > 0)
+  for (const path of ['/app/duo.webp', ...games.map(game => game.cover)]) {
+    assert.ok(path)
+    const res = await fetch(origin + path)
+    assert.equal(res.status, 200, path)
+    assert.match(res.headers.get('content-type'), /^image\//, path)
+    assert.ok((await res.arrayBuffer()).byteLength > 0, path)
+  }
+})

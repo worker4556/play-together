@@ -243,6 +243,20 @@ function paintUno(){
   byId('arcade-result').hidden=!game.finished;byId('arcade-result').textContent=game.finished?game.status:''
 }
 
+function seaGrid(values,own,click){const grid=document.createElement('div');grid.className='sea-grid';values.forEach((value,index)=>{const cell=document.createElement('button');cell.className=`sea-cell ${value===1&&own?'ship':value===2?'miss':value===3?'hit':''}`;cell.setAttribute('aria-label',`Клетка ${String.fromCharCode('А'.charCodeAt(0)+index%10)}${Math.floor(index/10)+1}`);cell.disabled=own||value===2||value===3;cell.onclick=()=>click(index);grid.append(cell)});return grid}
+function paintSeaBattle(){
+  const game=current.seaBattle,isTurn=game.turn===player
+  board.className='arcade-board sea-battle-board'
+  const controls=document.createElement('div');controls.className='sea-controls'
+  if(game.phase==='placement'){
+    const reroll=document.createElement('button'),ready=document.createElement('button');reroll.className=ready.className='secondary';reroll.textContent='Расставить заново';ready.textContent=game.ownReady?'Флот готов':'Готов к бою';reroll.disabled=!active||game.ownReady;ready.disabled=!active||game.ownReady;reroll.onclick=()=>send.seaBattle({kind:'reroll'});ready.onclick=()=>send.seaBattle({kind:'ready'});controls.append(reroll,ready)
+  }
+  const fields=document.createElement('div');fields.className='sea-fields'
+  const own=document.createElement('section'),enemy=document.createElement('section');own.innerHTML='<h3>Ваш флот</h3>';enemy.innerHTML='<h3>Поле соперника</h3>';own.append(seaGrid(game.ownBoard,true,()=>{}));enemy.append(seaGrid(game.enemyBoard,false,cell=>{if(active&&game.phase==='battle'&&isTurn)send.seaBattle({kind:'fire',cell})}));fields.append(own,enemy);board.append(controls,fields)
+  byId('arcade-wave').textContent=game.phase==='placement'?`Флот друга: ${game.enemyReady?'готов':'расставляется'}`:(isTurn?'Ваш ход':'Ход соперника');byId('arcade-clock').textContent=game.status
+  byId('arcade-result').hidden=!game.finished;byId('arcade-result').textContent=game.finished?game.status:''
+}
+
 export function showArcade(snapshot, role, connected, action) {
   const changed = launch !== snapshot.launch?.id || current?.wave !== snapshot.round?.wave
   const finished = snapshot.round?.finished
@@ -260,7 +274,8 @@ export function showArcade(snapshot, role, connected, action) {
   const ticTacToe = current.kind === 'tic-tac-toe'
   const backgammon = current.kind === 'backgammon'
   const uno = current.kind === 'uno'
-  const boardGame = chess || checkers || ticTacToe || backgammon || uno
+  const seaBattle = current.kind === 'sea-battle'
+  const boardGame = chess || checkers || ticTacToe || backgammon || uno || seaBattle
   byId('arcade-timer-bar').parentElement.hidden = boardGame
   byId('arcade-host').parentElement.parentElement.hidden = boardGame
   if (chess) {
@@ -282,6 +297,10 @@ export function showArcade(snapshot, role, connected, action) {
   }
   if (uno) {
     paintUno()
+    return
+  }
+  if (seaBattle) {
+    paintSeaBattle()
     return
   }
   if (previousState !== snapshot) {

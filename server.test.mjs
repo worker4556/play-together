@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { performance } from 'node:perf_hooks'
-import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, roundSnapshot } from './arcade.mjs'
+import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, playSeaBattleAction, roundSnapshot } from './arcade.mjs'
 
 async function startServer(t, pilotKey = '') {
   const server = spawn(process.execPath, ['server.mjs', '--demo'], {
@@ -263,6 +263,7 @@ test('два игрока проходят три игры, восстанавл
     ['tic-tac-toe', 0, 0, 0, 0, 0],
     ['backgammon', 0, 0, 0, 0, 0],
     ['uno', 0, 0, 0, 0, 0],
+    ['sea-battle', 0, 0, 0, 0, 0],
   ])
 })
 
@@ -337,6 +338,22 @@ test('UNO скрывает руку соперника и оспаривает �
   assert.equal(playUnoAction(round,'guest',{kind:'wild4',challenge:true}),true)
   assert.equal(round.uno.hands.host.length,5)
   assert.equal(round.uno.turn,'guest')
+})
+
+test('морской бой скрывает флот соперника и определяет победителя', () => {
+  const round=createRound('sea-battle',Date.now())
+  round.seaBattle.players.host={board:Array(100).fill(0),ships:[[99]],ready:false};round.seaBattle.players.host.board[99]=1
+  round.seaBattle.players.guest={board:Array(100).fill(0),ships:[[0]],ready:false};round.seaBattle.players.guest.board[0]=1
+  const hostView=roundSnapshot(round,'host').seaBattle
+  assert.equal(hostView.enemyBoard[0],0)
+  assert.equal(hostView.ownBoard[99],1)
+  assert.equal(playSeaBattleAction(round,'host',{kind:'ready'}),true)
+  assert.equal(playSeaBattleAction(round,'guest',{kind:'ready'}),true)
+  assert.equal(round.seaBattle.phase,'battle')
+  assert.equal(playSeaBattleAction(round,'guest',{kind:'fire',cell:99}),false)
+  assert.equal(playSeaBattleAction(round,'host',{kind:'fire',cell:0}),true)
+  assert.equal(round.finished,true)
+  assert.equal(round.seaBattle.winner,'host')
 })
 
 test('полёт оценивает выбранный коридор для каждого игрока на границе волны', () => {

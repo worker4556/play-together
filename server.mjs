@@ -2,20 +2,55 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { performance } from 'node:perf_hooks'
+import { playCards } from './cards.mjs'
+import { shoot } from './billiards.mjs'
 import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, recordRoomEvent } from './analytics.mjs'
-import { advanceRound, createRound, pauseRound, playAction, resumeRound, roundSnapshot } from './arcade.mjs'
+import { advanceRound, createRound, pauseRound, resumeRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, playSeaBattleAction, playCarcassonneAction, roundSnapshot } from './arcade.mjs'
 
 const assets = new Map([
-  ['/app.js', ['text/javascript', 'public/app.js']],
-  ['/arcade.js', ['text/javascript', 'public/arcade.js']],
-  ['/style.css', ['text/css', 'public/style.css']],
-  ['/analytics', ['text/html', 'public/analytics.html']],
-  ['/analytics.js', ['text/javascript', 'public/analytics.js']],
+  // FSD frontend
+  ['/', ['text/html', 'public/pages/room/index.html']],
+  ['/pages/room/index.js', ['text/javascript', 'public/pages/room/index.js']],
+  ['/analytics', ['text/html', 'public/pages/analytics/index.html']],
+  ['/pages/analytics/index.js', ['text/javascript', 'public/pages/analytics/index.js']],
+  ['/widgets/room-view/index.js', ['text/javascript', 'public/widgets/room-view/index.js']],
+  ['/widgets/arcade/index.js', ['text/javascript', 'public/widgets/arcade/index.js']],
+  ['/shared/api/index.js', ['text/javascript', 'public/shared/api/index.js']],
+  ['/shared/ui/icons.js', ['text/javascript', 'public/shared/ui/icons.js']],
+  ['/shared/ui/game-icons.js', ['text/javascript', 'public/shared/ui/game-icons.js']],
+  ['/app/styles.css', ['text/css', 'public/app/styles.css']],
+  ['/app/brand-mark.svg', ['image/svg+xml', 'public/app/brand-mark.svg']],
+  ['/app/fonts/Gilroy-Regular.woff2', ['font/woff2', 'public/app/fonts/Gilroy-Regular.woff2']],
+  ['/app/fonts/Gilroy-Medium.woff2', ['font/woff2', 'public/app/fonts/Gilroy-Medium.woff2']],
+  ['/app/fonts/Gilroy-SemiBold.woff2', ['font/woff2', 'public/app/fonts/Gilroy-SemiBold.woff2']],
+  ['/app/fonts/Gilroy-Bold.woff2', ['font/woff2', 'public/app/fonts/Gilroy-Bold.woff2']],
+  ['/app/fonts/Gilroy-ExtraBold.woff2', ['font/woff2', 'public/app/fonts/Gilroy-ExtraBold.woff2']],
+  ['/app/fonts/Gilroy-Regular.ttf', ['font/ttf', 'public/app/fonts/Gilroy-Regular.ttf']],
+  ['/app/fonts/Gilroy-Medium.ttf', ['font/ttf', 'public/app/fonts/Gilroy-Medium.ttf']],
+  ['/app/fonts/Gilroy-SemiBold.ttf', ['font/ttf', 'public/app/fonts/Gilroy-SemiBold.ttf']],
+  ['/app/fonts/Gilroy-Bold.ttf', ['font/ttf', 'public/app/fonts/Gilroy-Bold.ttf']],
+  ['/app/fonts/Gilroy-ExtraBold.ttf', ['font/ttf', 'public/app/fonts/Gilroy-ExtraBold.ttf']],
+  // game engines
+  ['/chess-engine.js', ['text/javascript', 'chess-engine.mjs']],
+  ['/checkers-engine.js', ['text/javascript', 'checkers-engine.mjs']],
+  ['/tic-tac-toe-engine.js', ['text/javascript', 'tic-tac-toe-engine.mjs']],
+  ['/backgammon-engine.js', ['text/javascript', 'backgammon-engine.mjs']],
+  ['/carcassonne-engine.js', ['text/javascript', 'carcassonne-engine.mjs']],
+  // standalone board games
+  ['/chess/', ['text/html', 'chess/index.html']],
+  ['/chess/chess.js', ['text/javascript', 'chess/chess.js']],
+  ['/chess/styles.css', ['text/css', 'chess/styles.css']],
+  ['/chess/layout-fix.css', ['text/css', 'chess/layout-fix.css']],
+  ['/checkers/', ['text/html', 'checkers/index.html']],
+  ['/checkers/checkers.js', ['text/javascript', 'checkers/checkers.js']],
+  ['/checkers/styles.css', ['text/css', 'checkers/styles.css']],
+  ['/tic-tac-toe/', ['text/html', 'tic-tac-toe/index.html']],
+  ['/tic-tac-toe/game.js', ['text/javascript', 'tic-tac-toe/game.js']],
+  ['/tic-tac-toe/styles.css', ['text/css', 'tic-tac-toe/styles.css']],
   ['/catalog.json', ['application/json', 'catalog.json']],
-  ['/', ['text/html', 'public/index.html']],
 ].map(([url, [mime, file]]) => [url, [mime, readFileSync(new URL(file, import.meta.url))]]))
 const catalog = JSON.parse(assets.get('/catalog.json')[1])
-const games = new Map(catalog.map(game => [game.id, game]))
+const games = new Map(catalog.filter(game => !game.externalUrl).map(game => [game.id, game]))
 const rooms = new Map()
 const demo = process.argv.includes('--demo')
 const pilotKey = process.env.PILOT_KEY
@@ -53,6 +88,8 @@ async function readJson(req) {
 function makeRoom() {
   return {
     id: randomUUID(), gameId: null, chooser: 'host', members: new Map(),
+    sideChoice: 'random',
+    symbolChoice: 'random',
     version: 0, selection: 0, launch: null, round: null, log: [], commands: new Map(),
     analytics: createRoomAnalytics(performance.now()), roundPlayers: new Set(), feedback: new Set(),
   }
@@ -65,13 +102,15 @@ function addMember(room, role) {
   return { roomId: room.id, token, memberId: id }
 }
 
-function publicState(room) {
+function publicState(room, viewer) {
   return {
     id: room.id, version: room.version, selection: room.selection, gameId: room.gameId, chooser: room.chooser,
     members: [...room.members.values()].map(({ id, role, ready, stream }) => ({
       id, role, ready, connected: !!stream,
     })),
-    launch: room.launch, round: roundSnapshot(room.round), serverTime: Date.now(),
+    launch: room.launch, round: roundSnapshot(room.round, viewer?.role), serverTime: Date.now(),
+    sideChoice: room.sideChoice,
+    symbolChoice: room.symbolChoice,
     log: room.log.slice(-30),
     demo, pilotEntry,
   }
@@ -79,8 +118,9 @@ function publicState(room) {
 
 function broadcast(room) {
   room.version += 1
-  const message = 'data: ' + JSON.stringify(publicState(room)) + '\n\n'
-  for (const player of room.members.values()) player.stream?.res.write(message)
+  for (const player of room.members.values()) {
+    player.stream?.res.write('data: ' + JSON.stringify(publicState(room, player)) + '\n\n')
+  }
 }
 
 function event(room, name, member, detail) {
@@ -100,6 +140,7 @@ function updateBoard(room, now) {
 }
 
 function scheduleRound(room, round) {
+  if (!Number.isFinite(round.waveEndsAt)) return
   if (round.finished || round.pausedAt !== null) return
   room.roundTimer = setTimeout(() => {
     if (room.round !== round) return
@@ -135,7 +176,7 @@ function connect(room, member, res) {
   res.write('retry: 500\n\n')
   res.on('close', () => disconnect(room, member, stream))
   if (previous) {
-    res.write('data: ' + JSON.stringify(publicState(room)) + '\n\n')
+    res.write('data: ' + JSON.stringify(publicState(room, member)) + '\n\n')
     return
   }
   const offlineMs = member.lostAt === null ? null : Math.round(performance.now() - member.lostAt)
@@ -147,6 +188,29 @@ function connect(room, member, res) {
 }
 
 function apply(room, member, data) {
+  if (data.type === 'cards') {
+    const round = room.round
+    const accepted = !!round?.cards && room.launch.id === data.launchId &&
+      playCards(round.cards, member.role, data.index, data.revision)
+    if (accepted) {
+      round.finished = round.cards.finished
+      round.scores = round.cards.scores
+      recordPlay(room, member.role)
+      if (round.finished) event(room, 'finish', null, { result: 'Карточная партия завершена' })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
+  if (data.type === 'billiards') {
+    const accepted = !!room.round && room.launch.id === data.launchId &&
+      shoot(room.round, member.role, data.angle, data.power)
+    if (accepted) {
+      recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { result: 'Партия в бильярд завершена' })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
   if (data.type === 'feedback') {
     if (!room.launch || data.launchId !== room.launch.id) {
       throw new RequestError(409, 'Оценка относится к завершённому старту.')
@@ -173,6 +237,102 @@ function apply(room, member, data) {
     }
     return { accepted }
   }
+  if (data.type === 'chess') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = playChessAction(room.round, member.role, data.from, data.to, data.promotion)
+    if (accepted) {
+      recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.chess.status })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
+  if (data.type === 'checkers') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = playCheckersAction(room.round, member.role, data.from, data.to)
+    if (accepted) {
+      recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.checkers.status })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
+  if (data.type === 'ticTacToe') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = playTicTacToeAction(room.round, member.role, data.cell)
+    if (accepted) {
+      recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.ticTacToe.status })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
+  if (data.type === 'backgammonRoll') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = rollBackgammonAction(room.round, member.role)
+    if (accepted) broadcast(room)
+    return { accepted }
+  }
+  if (data.type === 'backgammonMove') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = playBackgammonAction(room.round, member.role, data.from, data.to, data.die)
+    if (accepted) {
+      recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.backgammon.status })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
+  if (data.type === 'uno') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = playUnoAction(room.round, member.role, data)
+    if (accepted) {
+      if (data.kind === 'play') recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.uno.status })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
+  if (data.type === 'seaBattle') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = playSeaBattleAction(room.round, member.role, data)
+    if (accepted) {
+      if (data.kind === 'fire') recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.seaBattle.status })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
+  if (data.type === 'carcassonne') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = playCarcassonneAction(room.round, member.role, data)
+    if (accepted) {
+      if (data.kind === 'place') recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { score: room.round.scores.host + room.round.scores.guest, result: room.round.carcassonne.status })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
+  if (data.type === 'sideChoice') {
+    if (member.role !== 'host') throw new RequestError(403, 'Цвет выбирает ведущий.')
+    if (!['chess', 'checkers', 'backgammon'].includes(room.gameId) || room.launch) throw new RequestError(409, 'Сначала выберите настольную игру.')
+    if (!['host-white', 'host-black', 'random'].includes(data.value)) throw new RequestError(400, 'Неизвестный вариант цвета.')
+    if (room.sideChoice === data.value) return
+    room.sideChoice = data.value
+    for (const player of room.members.values()) player.ready = false
+    event(room, 'sideChoice', member, { value: data.value })
+    return
+  }
+  if (data.type === 'symbolChoice') {
+    if (member.role !== 'host') throw new RequestError(403, 'Символ выбирает ведущий.')
+    if (room.gameId !== 'tic-tac-toe' || room.launch) throw new RequestError(409, 'Сначала выберите крестики-нолики.')
+    if (!['host-x', 'host-o', 'random'].includes(data.value)) throw new RequestError(400, 'Неизвестный символ.')
+    if (room.symbolChoice === data.value) return
+    room.symbolChoice = data.value
+    for (const player of room.members.values()) player.ready = false
+    event(room, 'symbolChoice', member, { value: data.value })
+    return
+  }
   if (['next', 'rematch'].includes(data.type) && room.round?.finished) {
     room.launch = null
     room.round = null
@@ -194,6 +354,8 @@ function apply(room, member, data) {
     if (!game) throw new RequestError(400, 'Выберите игру из каталога.')
     if (room.gameId === game.id) return
     room.gameId = game.id
+    if (!['chess', 'checkers', 'backgammon'].includes(game.id)) room.sideChoice = 'random'
+    if (game.id !== 'tic-tac-toe') room.symbolChoice = 'random'
     room.selection += 1
     for (const player of room.members.values()) player.ready = false
     event(room, 'select', member, { gameId: game.id })
@@ -216,6 +378,22 @@ function apply(room, member, data) {
     const id = randomUUID()
     room.launch = { id, gameId: room.gameId, at: new Date().toISOString() }
     room.round = createRound(room.gameId, Date.now())
+    if (room.gameId === 'blackjack') {
+      room.round.cards.turn = room.chooser
+      room.round.cards.dealer = room.chooser === 'host' ? 'guest' : 'host'
+    }
+    if (['chess', 'checkers', 'backgammon'].includes(room.gameId)) {
+      const white = room.sideChoice === 'random'
+        ? (Math.random() < 0.5 ? 'host' : 'guest')
+        : (room.sideChoice === 'host-white' ? 'host' : 'guest')
+      room.round.colors = { white, black: white === 'host' ? 'guest' : 'host' }
+    }
+    if (room.gameId === 'tic-tac-toe') {
+      const x = room.symbolChoice === 'random'
+        ? (Math.random() < 0.5 ? 'host' : 'guest')
+        : (room.symbolChoice === 'host-x' ? 'host' : 'guest')
+      room.round.symbols = { X: x, O: x === 'host' ? 'guest' : 'host' }
+    }
     room.roundPlayers.clear()
     room.feedback.clear()
     event(room, 'start', member, { gameId: room.gameId, launchId: id })
@@ -264,6 +442,18 @@ const server = createServer(async (req, res) => {
     if (method === 'GET' && path === '/api/analytics') {
       return json(res, 200, analyticsSnapshot(rooms, catalog, demo, startedAt))
     }
+    if (method === 'GET' && path === '/chess') {
+      res.writeHead(308, { Location: '/chess/' })
+      return res.end()
+    }
+    if (method === 'GET' && path === '/checkers') {
+      res.writeHead(308, { Location: '/checkers/' })
+      return res.end()
+    }
+    if (method === 'GET' && path === '/tic-tac-toe') {
+      res.writeHead(308, { Location: '/tic-tac-toe/' })
+      return res.end()
+    }
     if (method === 'POST' && path === '/api/rooms') {
       if (pilotEntry && rooms.size >= 100) throw new RequestError(429, 'Пилот достиг лимита комнат.')
       const room = makeRoom()
@@ -305,10 +495,16 @@ const server = createServer(async (req, res) => {
         return json(res, 200, { duplicate: false })
       }
     }
-    if (method === 'GET' && assets.has(path)) {
+    if ((method === 'GET' || method === 'HEAD') && assets.has(path)) {
       const [mime, data] = assets.get(path)
-      res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' })
-      return res.end(data)
+      const type = mime.startsWith('text/') || mime.includes('javascript') || mime.includes('json')
+        ? mime + '; charset=utf-8'
+        : mime
+      res.writeHead(200, {
+        'Content-Type': type,
+        'Content-Length': data.byteLength,
+      })
+      return res.end(method === 'HEAD' ? undefined : data)
     }
     throw new RequestError(404, 'Страница не найдена.')
   } catch (error) {

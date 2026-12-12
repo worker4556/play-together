@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { performance } from 'node:perf_hooks'
-import { advanceRound, createRound, playAction } from './arcade.mjs'
+import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, rollBackgammonAction, playBackgammonAction, playUnoAction, playSeaBattleAction, playCarcassonneAction, roundSnapshot } from './arcade.mjs'
+import { carcassonneLegalPlacements } from './carcassonne-engine.mjs'
 
 async function startServer(t, pilotKey = '') {
   const server = spawn(process.execPath, ['server.mjs', '--demo'], {
@@ -115,7 +116,13 @@ test('два игрока проходят три игры, восстанавл
   assert.equal(empty.medianFirstStartMs, null)
   assert.equal(empty.reliability.medianOfflineMs, null)
   const page = await fetch(origin + '/analytics', { signal })
-  assert.match(await page.text(), /От комнаты до игры/)
+  assert.match(await page.text(), /Воронка/)
+  const chessRedirect = await fetch(origin + '/chess', { redirect: 'manual', signal })
+  assert.equal(chessRedirect.status, 308)
+  assert.equal(chessRedirect.headers.get('location'), '/chess/')
+  const chessPage = await fetch(origin + '/chess/', { signal })
+  assert.equal(chessPage.status, 200)
+  assert.match(await chessPage.text(), /<h1>Шахматы<\/h1>/)
 
   assert.equal((await post('/api/rooms')).status, 201)
   const invitedRoom = (await post('/api/rooms')).data
@@ -278,7 +285,128 @@ test('два игрока проходят три игры, восстанавл
     ['slash', 1, 1, 1, 1, 1],
     ['pulse', 1, 1, 1, 1, 0],
     ['flight', 1, 2, 1, 0, 0],
+    ['chess', 0, 0, 0, 0, 0],
+    ['checkers', 0, 0, 0, 0, 0],
+    ['tic-tac-toe', 0, 0, 0, 0, 0],
+    ['backgammon', 0, 0, 0, 0, 0],
+    ['uno', 0, 0, 0, 0, 0],
+    ['sea-battle', 0, 0, 0, 0, 0],
+    ['carcassonne', 0, 0, 0, 0, 0],
+    ['pyramid', 0, 0, 0, 0, 0],
+    ['amerikanka', 0, 0, 0, 0, 0],
+    ['pool', 0, 0, 0, 0, 0],
+    ['nineball', 0, 0, 0, 0, 0],
+    ['double-klondike', 0, 0, 0, 0, 0],
+    ['durak', 0, 0, 0, 0, 0],
+    ['war', 0, 0, 0, 0, 0],
+    ['crazy-eights', 0, 0, 0, 0, 0],
+    ['gin', 0, 0, 0, 0, 0],
+    ['blackjack', 0, 0, 0, 0, 0],
   ])
+})
+
+test('шахматы синхронно принимают только ход нужного игрока', () => {
+  const round = createRound('chess', Date.now())
+  assert.equal(playChessAction(round, 'guest', 12, 28), false)
+  assert.equal(playChessAction(round, 'host', 52, 36), true)
+  assert.equal(round.chess.board[36], 'P')
+  assert.equal(round.chess.turn, 'b')
+  assert.equal(playChessAction(round, 'host', 51, 35), false)
+  assert.equal(playChessAction(round, 'guest', 12, 28), true)
+  assert.deepEqual(round.chess.history, ['e4', 'e5'])
+})
+
+test('шашки требуют взятие и продолжают серию одной шашкой', () => {
+  const round = createRound('checkers', Date.now())
+  round.checkers.board.fill(null)
+  round.checkers.board[42] = 'w'
+  round.checkers.board[35] = 'b'
+  round.checkers.board[21] = 'b'
+  assert.equal(playCheckersAction(round, 'guest', 42, 28), false)
+  assert.equal(playCheckersAction(round, 'host', 42, 33), false)
+  assert.equal(playCheckersAction(round, 'host', 42, 28), true)
+  assert.equal(round.checkers.forced, 28)
+  assert.equal(round.checkers.turn, 'w')
+  assert.equal(playCheckersAction(round, 'host', 28, 14), true)
+  assert.equal(round.checkers.board[14], 'w')
+  assert.equal(round.checkers.turn, 'b')
+})
+
+test('крестики-нолики соблюдают очередь и определяют победу', () => {
+  const round = createRound('tic-tac-toe', Date.now())
+  assert.equal(playTicTacToeAction(round, 'guest', 0), false)
+  assert.equal(playTicTacToeAction(round, 'host', 0), true)
+  assert.equal(playTicTacToeAction(round, 'host', 1), false)
+  assert.equal(playTicTacToeAction(round, 'guest', 3), true)
+  assert.equal(playTicTacToeAction(round, 'host', 1), true)
+  assert.equal(playTicTacToeAction(round, 'guest', 4), true)
+  assert.equal(playTicTacToeAction(round, 'host', 2), true)
+  assert.equal(round.finished, true)
+  assert.equal(round.ticTacToe.winner, 'X')
+  assert.deepEqual(round.ticTacToe.winLine, [0, 1, 2])
+})
+
+test('нарды проверяют бросок, удар и возвращение с бара', () => {
+  const round=createRound('backgammon',Date.now())
+  round.backgammon.points.fill(0)
+  round.backgammon.points[10]=1
+  round.backgammon.points[9]=-1
+  assert.equal(rollBackgammonAction(round,'guest',[1,2]),false)
+  assert.equal(rollBackgammonAction(round,'host',[1,2]),true)
+  assert.equal(playBackgammonAction(round,'host',10,9,1),true)
+  assert.equal(round.backgammon.bar.b,1)
+  assert.equal(playBackgammonAction(round,'host',9,7,2),true)
+  assert.equal(round.backgammon.turn,'b')
+  assert.equal(rollBackgammonAction(round,'guest',[1,3]),true)
+  assert.equal(playBackgammonAction(round,'guest','bar',0,1),true)
+  assert.equal(round.backgammon.bar.b,0)
+})
+
+test('UNO скрывает руку соперника и оспаривает нелегальный Wild Draw Four', () => {
+  const round=createRound('uno',Date.now())
+  round.uno={deck:[0,1,2,3,4,5].map((id)=>({id:100+id,color:'yellow',value:String(id)})),discard:[{id:1,color:'red',value:'5'}],hands:{host:[{id:2,color:null,value:'wild4'},{id:3,color:'red',value:'7'}],guest:[{id:4,color:'blue',value:'2'}]},currentColor:'red',turn:'host',phase:'play',drawnCardId:null,pendingWild4:null,unoDeclared:{host:false,guest:false},history:[],status:'Ход ведущего',finished:false,winner:null,tentativeWinner:null}
+  const guestView=roundSnapshot(round,'guest').uno
+  assert.equal(guestView.hands,undefined)
+  assert.equal(guestView.hand.length,1)
+  assert.equal(guestView.opponentCount,2)
+  assert.equal(playUnoAction(round,'host',{kind:'declare'}),true)
+  assert.equal(playUnoAction(round,'host',{kind:'play',index:0,color:'blue'}),true)
+  assert.equal(round.uno.phase,'wild4')
+  assert.equal(playUnoAction(round,'guest',{kind:'play',index:0}),false)
+  assert.equal(playUnoAction(round,'guest',{kind:'wild4',challenge:true}),true)
+  assert.equal(round.uno.hands.host.length,5)
+  assert.equal(round.uno.turn,'guest')
+})
+
+test('морской бой скрывает флот соперника и определяет победителя', () => {
+  const round=createRound('sea-battle',Date.now())
+  round.seaBattle.players.host={board:Array(100).fill(0),ships:[[99]],ready:false};round.seaBattle.players.host.board[99]=1
+  round.seaBattle.players.guest={board:Array(100).fill(0),ships:[[0]],ready:false};round.seaBattle.players.guest.board[0]=1
+  const hostView=roundSnapshot(round,'host').seaBattle
+  assert.equal(hostView.enemyBoard[0],0)
+  assert.equal(hostView.ownBoard[99],1)
+  assert.equal(playSeaBattleAction(round,'host',{kind:'ready'}),true)
+  assert.equal(playSeaBattleAction(round,'guest',{kind:'ready'}),true)
+  assert.equal(round.seaBattle.phase,'battle')
+  assert.equal(playSeaBattleAction(round,'guest',{kind:'fire',cell:99}),false)
+  assert.equal(playSeaBattleAction(round,'host',{kind:'fire',cell:0}),true)
+  assert.equal(round.finished,true)
+  assert.equal(round.seaBattle.winner,'host')
+})
+
+test('Каркассон проверяет очередь и совпадение граней тайлов', () => {
+  const round=createRound('carcassonne',Date.now())
+  const snapshot=roundSnapshot(round,'host').carcassonne
+  assert.equal(snapshot.deck,undefined)
+  assert.equal(snapshot.deckCount,44)
+  assert.equal(playCarcassonneAction(round,'guest',{kind:'rotate'}),false)
+  round.carcassonne.currentTile={id:'test',name:'Прямая дорога',edges:['field','road','field','road'],center:'road'}
+  const place=carcassonneLegalPlacements(round.carcassonne)[0]
+  assert.ok(place)
+  assert.equal(playCarcassonneAction(round,'host',{kind:'place',...place}),true)
+  assert.equal(round.carcassonne.board.length,2)
+  assert.equal(round.carcassonne.turn,'guest')
+  assert.ok(round.scores.host>0)
 })
 
 test('полёт оценивает выбранный коридор для каждого игрока на границе волны', () => {

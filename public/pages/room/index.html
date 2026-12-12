@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Играем вместе</title>
+  <link rel="stylesheet" href="/app/styles.css">
+  <script type="module" src="/pages/room/index.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-left">
+      <a href="/" class="brand" aria-label="Играем вместе">
+        <svg class="brand-logo" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <rect x="2" y="8" width="24" height="13" rx="6.5" fill="#FFCC00"/>
+          <circle cx="9.5" cy="14.5" r="3.75" fill="#3B82F6"/>
+          <circle cx="18.75" cy="14.5" r="3" fill="#EF4444"/>
+        </svg>
+        <span class="brand-name">Играем вместе</span>
+      </a>
+      <label class="search" aria-label="Поиск игры" hidden>
+        <span class="icon-wrap search-icon" id="search-icon" aria-hidden="true"></span>
+        <input id="lobby-search" type="search" placeholder="Найти игру в каталоге…" autocomplete="off">
+      </label>
+    </div>
+    <div class="header-actions">
+      <span id="connection" aria-live="polite" hidden></span>
+      <a class="ghost" href="/analytics" target="_blank" rel="noopener">Аналитика</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <div id="notice" role="alert" hidden></div>
+
+    <section id="entry" class="page-hero" aria-labelledby="entry-title">
+      <h1 id="entry-title">Лобби для двоих</h1>
+      <p id="entry-text" class="lede">Собери друга по ссылке, выберите игру и начните сессию вместе.</p>
+      <div class="lobby-card entry-card">
+        <div class="lobby-card-head">
+          <div>
+            <h2>Новая комната</h2>
+          </div>
+          <span class="pill">2 игрока</span>
+        </div>
+        <div class="lobby-slots preview-slots">
+          <div class="lobby-slot filled" aria-hidden="true">
+            <span class="icon-wrap avatar host">
+              <svg class="icon" viewBox="0 0 24 24" width="32" height="32" fill="none" overflow="visible" aria-hidden="true">
+                <circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="1.75"/>
+                <path d="M5.5 18.5c1.4-2.8 3.7-4.25 6.5-4.25s5.1 1.45 6.5 4.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <div class="slot-copy">
+              <strong>Вы</strong>
+              <span class="slot-meta">Ведущий</span>
+            </div>
+          </div>
+          <div class="lobby-slot empty">
+            <button type="button" class="slot-hit" id="preview-invite" aria-label="Создать комнату и пригласить друга">
+              <span class="icon-wrap slot-plus">
+                <svg class="icon" viewBox="0 0 24 24" width="64" height="64" fill="none" overflow="visible" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/>
+                  <path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <div class="slot-copy">
+                <strong>Открытый слот</strong>
+                <span class="slot-meta">Пригласить друга</span>
+              </div>
+            </button>
+          </div>
+        </div>
+        <div class="lobby-foot">
+          <p class="muted" id="entry-meta">Оба должны быть готовы перед стартом</p>
+          <button id="enter" class="primary" disabled>Создать комнату</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="room" hidden>
+      <header class="page-hero room-hero">
+        <h1>Лобби друзей</h1>
+        <p class="lede">Выберите игру, отметьте готовность и запустите общий старт.</p>
+      </header>
+
+      <div class="lobby-card">
+        <div class="lobby-card-head">
+          <div>
+            <h2 id="room-title">Комната</h2>
+          </div>
+          <div class="lobby-head-actions">
+            <span class="pill" id="room-code"></span>
+            <button id="invite" class="secondary">Пригласить</button>
+          </div>
+        </div>
+
+        <div id="invite-fallback" hidden>
+          <label class="invite-field">Ссылка приглашения
+            <input id="invite-url" readonly>
+          </label>
+        </div>
+
+        <ul id="members" class="lobby-slots" aria-live="polite"></ul>
+
+        <div class="lobby-foot">
+          <p id="hint" class="muted" aria-live="polite"></p>
+          <button id="reconnect" class="secondary" hidden>Подключиться снова</button>
+          <div class="lobby-actions">
+            <button id="ready" class="secondary">Готов</button>
+            <button id="start" class="primary" hidden>Начать вместе</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel catalog-panel">
+        <div id="game-selection">
+          <div class="section-head">
+            <h2>Каталог</h2>
+            <p class="muted" id="catalog-hint"></p>
+          </div>
+          <div id="catalog" class="catalog"></div>
+          <label id="side-choice-wrap" class="choice-row" hidden>Цвет ведущего
+            <select id="side-choice">
+              <option value="host-white">Белые</option>
+              <option value="host-black">Чёрные</option>
+              <option value="random" selected>Случайно</option>
+            </select>
+          </label>
+          <label id="symbol-choice-wrap" class="choice-row" hidden>Символ ведущего
+            <select id="symbol-choice">
+              <option value="host-x">Крестик X</option>
+              <option value="host-o">Нолик O</option>
+              <option value="random" selected>Случайно</option>
+            </select>
+          </label>
+        </div>
+
+        <section id="launch" class="launch" hidden>
+          <span class="kicker" id="launch-label">Совместный старт</span>
+          <h2 id="launch-title"></h2>
+          <p id="launch-description" class="muted"></p>
+          <div id="arcade" class="arcade" hidden>
+            <div class="arcade-status">
+              <span id="arcade-wave"></span>
+              <strong id="arcade-clock"></strong>
+            </div>
+            <div class="arcade-timer" aria-hidden="true"><span id="arcade-timer-bar"></span></div>
+            <div id="arcade-board" class="arcade-board" aria-label="Игровое поле"></div>
+            <div class="arcade-score">
+              <span><i class="score-mark host"></i> Ведущий <strong id="arcade-host">0</strong></span>
+              <span><i class="score-mark guest"></i> Друг <strong id="arcade-guest">0</strong></span>
+              <span id="arcade-goal"></span>
+            </div>
+          </div>
+          <p id="arcade-result" class="arcade-result" role="status" hidden></p>
+          <button id="rematch" class="primary" hidden>Сыграть ещё раз</button>
+          <button id="next" class="secondary" hidden>Передать выбор</button>
+          <div class="feedback" id="feedback" hidden>
+            <div id="feedback-controls" role="group" aria-labelledby="feedback-label">
+              <p id="feedback-label">Удобно было начать вместе?</p>
+              <button class="secondary" id="feedback-easy">Да</button>
+              <button class="secondary" id="feedback-difficult">Были сложности</button>
+            </div>
+            <p id="feedback-saved" role="status" hidden>Ответ записан.</p>
+          </div>
+        </section>
+      </div>
+
+      <details class="diagnostics" id="diagnostics">
+        <summary>Журнал событий</summary>
+        <div id="demo-controls" class="tools" hidden>
+          <button id="pause" class="secondary">Имитировать потерю связи</button>
+          <button id="replay" class="secondary" disabled>Повторить команду старта</button>
+          <p id="recovered" class="muted" aria-live="polite"></p>
+        </div>
+        <ol id="events" class="events" reversed></ol>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

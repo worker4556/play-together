@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Шахматы</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="layout-fix.css">
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div><p class="eyebrow">Настольная классика</p><h1>Шахматы</h1></div>
+      <button id="newGame" class="secondary">Новая партия</button>
+    </header>
+    <section class="game">
+      <div class="board-wrap">
+        <div id="board" class="board" role="grid" aria-label="Шахматная доска"></div>
+      </div>
+      <aside>
+        <section class="status-card">
+          <div id="turnBadge" class="turn-badge"><span></span><b>Ход белых</b></div>
+          <p id="status">Выберите фигуру.</p>
+          <button id="claimDraw" class="claim" hidden>Заявить ничью</button>
+        </section>
+        <section class="panel captured"><h2>Взятые фигуры</h2><div><span>Белые</span><p id="capturedWhite">—</p></div><div><span>Чёрные</span><p id="capturedBlack">—</p></div></section>
+        <section class="panel history-panel"><div class="panel-title"><h2>Партия</h2><button id="undo" title="Отменить последний ход">↶ Отменить</button></div><div id="history" class="history"><p class="empty">Ходов пока нет</p></div></section>
+        <details class="rules"><summary>Какие правила поддерживаются?</summary><p>Все легальные ходы, шах, мат, пат, рокировка, взятие на проходе, превращение пешки, правило 50/75 ходов, троекратное/пятикратное повторение позиции и недостаток материала.</p></details>
+      </aside>
+    </section>
+  </main>
+  <dialog id="promotion"><form method="dialog"><h2>Превратить пешку</h2><p>Выберите новую фигуру</p><div id="promotionChoices"></div></form></dialog>
+  <script src="chess.js"></script>
+</body>
+</html>

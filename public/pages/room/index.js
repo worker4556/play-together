@@ -16,6 +16,9 @@ import {
 import { renderRoom } from '/widgets/room-view/index.js'
 import { iconSearch } from '/shared/ui/icons.js'
 import { bindMenu } from '/shared/ui/menu.js'
+import { mountPageLoader } from '/shared/ui/loader.js'
+
+const pageLoader = mountPageLoader()
 
 const sideMenu = bindMenu({
   root: byId('side-choice-menu'),
@@ -293,16 +296,20 @@ window.addEventListener('pageshow', event => {
   connect()
 })
 
-games = await fetch('/catalog.json').then(response => response.json())
-if (session) {
-  showRoom()
-} else {
-  syncHeader(false)
-  if (inviteRoom) {
-    byId('entry-title').textContent = 'Друг зовёт играть'
-    byId('entry-text').textContent = 'Войдите в комнату, чтобы увидеть выбранную игру.'
-    byId('enter').textContent = 'Войти в комнату'
-    byId('entry-meta').textContent = 'Гостевой вход · слот уже ждёт вас'
+try {
+  games = await fetch('/catalog.json').then(response => response.json())
+  if (session) {
+    showRoom()
+  } else {
+    syncHeader(false)
+    if (inviteRoom) {
+      byId('entry-title').textContent = 'Друг зовёт играть'
+      byId('entry-text').textContent = 'Войдите в комнату, чтобы увидеть выбранную игру.'
+      byId('enter').textContent = 'Войти в комнату'
+      byId('entry-meta').textContent = 'Гостевой вход · слот уже ждёт вас'
+    }
+    byId('enter').disabled = false
   }
-  byId('enter').disabled = false
+} finally {
+  pageLoader.hide()
 }

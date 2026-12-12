@@ -23,6 +23,7 @@ const assets = new Map([
   ['/shared/ui/icons.js', ['text/javascript', 'public/shared/ui/icons.js']],
   ['/shared/ui/game-icons.js', ['text/javascript', 'public/shared/ui/game-icons.js']],
   ['/shared/ui/menu.js', ['text/javascript', 'public/shared/ui/menu.js']],
+  ['/shared/ui/loader.js', ['text/javascript', 'public/shared/ui/loader.js']],
   ['/app/styles.css', ['text/css', 'public/app/styles.css']],
   ['/app/brand-mark.svg', ['image/svg+xml', 'public/app/brand-mark.svg']],
   ['/app/brand-mark.png', ['image/png', 'public/app/brand-mark.png']],

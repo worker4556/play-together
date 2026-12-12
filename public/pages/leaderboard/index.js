@@ -1,4 +1,5 @@
 import { bindMenu } from '/shared/ui/menu.js'
+import { bindInlineLoader, mountPageLoader } from '/shared/ui/loader.js'
 
 const filter = document.querySelector('#leaderboard-game')
 const status = document.querySelector('#leaderboard-status')
@@ -8,6 +9,9 @@ const date = new Intl.DateTimeFormat('ru', { dateStyle: 'short', timeStyle: 'sho
 let request = 0
 let initialGame = new URLSearchParams(location.search).get('game')
 let optionsReady = false
+let firstPaint = true
+const pageLoader = mountPageLoader()
+const dataLoader = bindInlineLoader(status)
 
 const gameMenu = bindMenu({
   root: document.querySelector('#leaderboard-menu'),
@@ -74,9 +78,16 @@ function renderStatus(data) {
   status.append(started, done)
 }
 
+function finishFirstPaint() {
+  if (!firstPaint) return
+  firstPaint = false
+  pageLoader.hide()
+}
+
 async function load() {
   const current = ++request
   const query = filter.value ? '?game=' + encodeURIComponent(filter.value) : ''
+  if (!firstPaint) dataLoader.show()
   try {
     const response = await fetch('/api/leaderboard' + query)
     if (!response.ok) throw new Error()
@@ -92,10 +103,12 @@ async function load() {
         const game = data.games.find(item => item.id === initialGame)
         initialGame = null
         gameMenu.setValue(game.id)
-        return load()
+        await load()
+        return
       }
     }
     const titles = new Map(data.games.map(game => [game.id, game.title]))
+    dataLoader.hide()
     renderStatus(data)
     players.replaceChildren(...(data.ranking.length
       ? data.ranking.map((item, index) => row([
@@ -108,10 +121,13 @@ async function load() {
         item.players.host + ' / ' + item.players.guest, result(item),
       ]))
       : [emptyRow(4, 'Сессий ещё нет', 'Загляните сюда после игры.')]))
+    finishFirstPaint()
   } catch {
     if (current !== request) return
+    dataLoader.hide()
     status.className = 'leaderboard-status is-error'
     status.textContent = 'Не удалось загрузить рейтинг. Обновите страницу.'
+    finishFirstPaint()
   }
 }
 

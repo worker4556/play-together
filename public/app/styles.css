@@ -1222,7 +1222,7 @@ body.crm .site-header {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .primary, .secondary, .game, .header-cta { transition: none; }
+  .primary, .secondary, .game, .header-cta, .ext-arrow { transition: none; }
 }
 .room-chat { margin-block: 1rem; }
 .room-chat-log { max-height: 12rem; overflow-y: auto; overflow-wrap: anywhere; }
@@ -1245,6 +1245,10 @@ body.crm .site-header {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+.leaderboard-status.is-loading {
+  justify-content: center;
+  min-height: 72px;
 }
 .leaderboard-status.is-empty {
   display: grid;
@@ -1419,4 +1423,78 @@ body.crm .site-header {
 }
 .leaderboard-link[hidden] {
   display: none;
+}
+.ext-arrow {
+  display: inline-block;
+  transition: transform .2s ease;
+}
+a:hover .ext-arrow,
+button:hover .ext-arrow {
+  transform: rotate(90deg);
+}
+
+/* —— Steam-style circular loader —— */
+.pt-loader {
+  --pt-loader-size: 56px;
+  display: inline-grid;
+  place-items: center;
+  width: var(--pt-loader-size);
+  height: var(--pt-loader-size);
+  flex-shrink: 0;
+}
+.pt-loader svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.pt-loader-track {
+  stroke: #2a2a2a;
+  stroke-width: 3.5;
+}
+.pt-loader-seg {
+  stroke: #c4b5fd;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 56 158;
+  transform-origin: 40px 40px;
+}
+.pt-loader-spin {
+  transform-origin: 40px 40px;
+  animation: pt-loader-spin 1.05s linear infinite;
+}
+@keyframes pt-loader-spin {
+  to { transform: rotate(360deg); }
+}
+
+.pt-loader-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: none;
+  place-items: center;
+  background: var(--bg);
+}
+.pt-loader-screen.is-on {
+  display: grid;
+}
+body.is-page-loading > :not(#page-loader) {
+  visibility: hidden;
+}
+
+.pt-loader-host {
+  display: grid;
+  place-items: center;
+  min-height: 120px;
+  padding: var(--space-3);
+}
+.pt-loader-host:not(.is-loading):empty {
+  display: none;
+}
+.pt-loader--inline {
+  margin-inline: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-loader-spin { animation: none; }
 }

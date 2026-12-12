@@ -7,7 +7,17 @@
   <link rel="stylesheet" href="/app/styles.css">
   <script type="module" src="/pages/analytics/index.js"></script>
 </head>
-<body class="crm">
+<body class="crm is-page-loading">
+  <div id="page-loader" class="pt-loader-screen is-on" role="status" aria-label="Загрузка">
+    <span class="pt-loader" style="--pt-loader-size:72px">
+      <svg viewBox="0 0 80 80" focusable="false" aria-hidden="true">
+        <circle class="pt-loader-track" cx="40" cy="40" r="34" fill="none"/>
+        <g class="pt-loader-spin">
+          <circle class="pt-loader-seg" cx="40" cy="40" r="34" fill="none"/>
+        </g>
+      </svg>
+    </span>
+  </div>
   <header class="site-header">
     <a href="/" class="brand" aria-label="Играем вместе">
       <img class="brand-logo" src="/app/brand-mark.png" width="32" height="32" alt="">

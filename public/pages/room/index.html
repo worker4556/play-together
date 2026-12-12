@@ -7,7 +7,17 @@
   <link rel="stylesheet" href="/app/styles.css">
   <script type="module" src="/pages/room/index.js"></script>
 </head>
-<body>
+<body class="is-page-loading">
+  <div id="page-loader" class="pt-loader-screen is-on" role="status" aria-label="Загрузка">
+    <span class="pt-loader" style="--pt-loader-size:72px">
+      <svg viewBox="0 0 80 80" focusable="false" aria-hidden="true">
+        <circle class="pt-loader-track" cx="40" cy="40" r="34" fill="none"/>
+        <g class="pt-loader-spin">
+          <circle class="pt-loader-seg" cx="40" cy="40" r="34" fill="none"/>
+        </g>
+      </svg>
+    </span>
+  </div>
   <header class="site-header">
     <div class="header-left">
       <a href="/" class="brand" aria-label="Играем вместе">
@@ -22,7 +32,7 @@
     <div class="header-actions">
       <span id="connection" aria-live="polite" hidden></span>
       <a class="ghost" href="/analytics" target="_blank" rel="noopener">Аналитика</a>
-      <a class="ghost" href="/leaderboard" target="_blank" rel="noopener">Рейтинг ↗</a>
+      <a class="ghost" href="/leaderboard" target="_blank" rel="noopener">Рейтинг <span class="ext-arrow" aria-hidden="true">↗</span></a>
     </div>
   </header>
 
@@ -79,7 +89,7 @@
             <p class="muted" id="entry-meta">Оба должны быть готовы перед стартом</p>
             <div class="lobby-actions">
               <button id="enter" class="primary" disabled>Создать комнату</button>
-              <a class="secondary leaderboard-link" href="/leaderboard" target="_blank" rel="noopener">Общий зачёт ↗</a>
+              <a class="secondary leaderboard-link" href="/leaderboard" target="_blank" rel="noopener">Общий зачёт <span class="ext-arrow" aria-hidden="true">↗</span></a>
             </div>
           </div>
         </div>
@@ -177,7 +187,7 @@
             </div>
           </div>
           <p id="arcade-result" class="arcade-result" role="status" hidden></p>
-          <a id="game-leaderboard" class="secondary leaderboard-link" href="/leaderboard" target="_blank" rel="noopener" hidden>Рейтинг этой игры ↗</a>
+          <a id="game-leaderboard" class="secondary leaderboard-link" href="/leaderboard" target="_blank" rel="noopener" hidden>Рейтинг этой игры <span class="ext-arrow" aria-hidden="true">↗</span></a>
           <section class="room-chat" aria-labelledby="room-chat-title">
             <h3 id="room-chat-title">Чат с другом</h3>
             <div id="room-chat-log" class="room-chat-log" role="log" aria-label="Сообщения комнаты"></div>

@@ -1,4 +1,8 @@
+import { mountPageLoader } from '/shared/ui/loader.js'
+
 const byId = id => document.getElementById(id)
+const pageLoader = mountPageLoader()
+let booted = false
 const number = new Intl.NumberFormat('ru-RU')
 const clock = new Intl.DateTimeFormat('ru-RU', {
   hour: '2-digit',
@@ -119,6 +123,10 @@ async function refresh() {
     byId('analytics-error').hidden = false
   } finally {
     loading = false
+    if (!booted) {
+      booted = true
+      pageLoader.hide()
+    }
     clearTimeout(refreshTimer)
     if (!document.hidden) refreshTimer = setTimeout(refresh, 2000)
   }

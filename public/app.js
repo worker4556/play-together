@@ -10,6 +10,7 @@ let stream
 let pulse
 let paused = false
 let connected = false
+let rejoined = false
 let pending = false
 let recoveringAt
 let games
@@ -64,10 +65,12 @@ function connectionLabel(label, live = false) {
 function connect() {
   const connection = new EventSource(path('events'))
   stream = connection
+  byId('reconnect').hidden = true
   connectionLabel('Подключаемся…')
   connection.onmessage = event => {
     const snapshot = JSON.parse(event.data)
     if (connection !== stream || (state && snapshot.version < state.version)) return
+    rejoined ||= !connected && !!state
     connected = true
     state = snapshot
     notice()
@@ -82,6 +85,7 @@ function connect() {
   connection.onerror = () => {
     if (connection !== stream) return
     connected = false
+    byId('reconnect').hidden = false
     if (connection.readyState === EventSource.CLOSED) {
       clearInterval(pulse)
       connectionLabel('Комната недоступна')
@@ -94,6 +98,16 @@ function connect() {
   }
   const ping = () => fetch(path('pulse'), { method: 'POST', signal: AbortSignal.timeout(1500) }).catch(() => {})
   pulse = setInterval(ping, 1000)
+}
+
+function reconnect() {
+  paused = false
+  connected = false
+  recoveringAt = performance.now()
+  stream?.close()
+  clearInterval(pulse)
+  connect()
+  render()
 }
 
 function arcadeInput(wave, slot) {
@@ -202,12 +216,15 @@ function render() {
 function nextStep(host, chooser, bothReady) {
   if (!connected) return 'Дождитесь восстановления связи.'
   if (state.launch) return state.round.finished
-    ? (host ? 'Передайте ход выбора следующему игроку.' : 'Ведущий передаст ход выбора.')
+    ? (host ? 'Раунд завершён. Нажмите «Передать выбор», чтобы начать следующий.' : 'Раунд завершён. Дождитесь, пока ведущий передаст выбор.')
     : 'Сыграйте на общий результат.'
   if (!state.gameId) return chooser ? 'Выберите игру.' : 'Дождитесь выбора игры.'
   if (bothReady) return host ? 'Оба готовы. Можно начинать.' : 'Оба готовы. Ведущий запустит игру.'
   if (state.members.length < 2) return 'Откройте ссылку приглашения во втором профиле.'
   if (state.members.some(member => !member.connected)) return 'Ждём восстановления связи у игрока.'
+  if (rejoined && !state.members.find(member => member.id === session.memberId)?.ready) {
+    return 'Связь восстановлена. Нажмите «Готов» ещё раз, чтобы начать игру.'
+  }
   return 'Подтвердите готовность на обоих экранах.'
 }
 
@@ -292,21 +309,25 @@ byId('feedback-easy').onclick = () => submitFeedback('easy')
 byId('feedback-difficult').onclick = () => submitFeedback('difficult')
 byId('next').onclick = () => command({ type: 'next' })
 byId('replay').onclick = () => command(lastStart, true)
+byId('reconnect').onclick = reconnect
 byId('pause').onclick = () => {
   if (paused) {
-    paused = false
-    recoveringAt = performance.now()
-    connect()
+    reconnect()
+    return
   } else {
     paused = true
     connected = false
     stream.close()
     stream = undefined
     clearInterval(pulse)
+    byId('reconnect').hidden = false
     connectionLabel('Соединение потеряно')
   }
   render()
 }
+window.addEventListener('online', () => {
+  if (session && !paused && !connected) reconnect()
+})
 window.addEventListener('pageshow', event => {
   if (!event.persisted || !session || paused) return
   stream?.close()

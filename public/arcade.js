@@ -1,4 +1,5 @@
 import { chessLegalMoves } from '/chess-engine.js'
+import { checkersLegalMoves } from '/checkers-engine.js'
 
 const byId = id => document.getElementById(id)
 const board = byId('arcade-board')
@@ -12,6 +13,7 @@ let syncedAt
 let syncedNow
 let lastInput = 0
 let chessSelected = null
+let checkersSelected = null
 const chessGlyph = { K:'♔',Q:'♕',R:'♖',B:'♗',N:'♘',P:'♙',k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟' }
 
 function buttonFor(slot) {
@@ -132,6 +134,63 @@ function paintChess() {
   byId('arcade-result').textContent = game.finished ? game.status : ''
 }
 
+function paintCheckers() {
+  const game = current.checkers
+  const ownSide = current.colors?.white === player ? 'w' : 'b'
+  const order = ownSide === 'w' ? [...Array(64).keys()] : [...Array(64).keys()].reverse()
+  if (game.forced !== null) checkersSelected = game.forced
+  const legal = checkersSelected === null ? [] : checkersLegalMoves(game, checkersSelected)
+  board.className = 'arcade-board chess-board checkers-board'
+  board.replaceChildren(...order.map(index => {
+    const piece = game.board[index]
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'chess-cell ' + ((Math.floor(index / 8) + index % 8) % 2 ? 'dark' : 'light')
+    if (index === checkersSelected) button.classList.add('selected-square')
+    if (legal.some(move => move.to === index)) button.classList.add('move-square')
+    if (piece) {
+      const disc = document.createElement('span')
+      disc.className = `checker-piece ${piece.toLowerCase()==='w'?'white-checker':'black-checker'}${piece===piece.toUpperCase()?' king-checker':''}`
+      disc.textContent = piece === piece.toUpperCase() ? '★' : ''
+      button.append(disc)
+    }
+    button.setAttribute('aria-label', `Поле ${index + 1}${piece ? ', ' + (piece.toLowerCase()==='w'?'белая':'чёрная') + (piece===piece.toUpperCase()?' дамка':' шашка') : ''}`)
+    button.disabled = !active || game.finished
+    button.onclick = () => {
+      const move = legal.find(candidate => candidate.to === index)
+      if (move) { send.checkers(checkersSelected, index); checkersSelected = null }
+      else if (piece && piece.toLowerCase() === ownSide && game.turn === ownSide && checkersLegalMoves(game, index).length) checkersSelected = index
+      else checkersSelected = null
+      paintCheckers()
+    }
+    return button
+  }))
+  byId('arcade-wave').textContent = ownSide === 'w' ? 'Вы играете белыми' : 'Вы играете чёрными'
+  byId('arcade-clock').textContent = game.status
+  byId('arcade-result').hidden = !game.finished
+  byId('arcade-result').textContent = game.finished ? game.status : ''
+}
+
+function paintTicTacToe() {
+  const game = current.ticTacToe
+  const ownSymbol = current.symbols?.X === player ? 'X' : 'O'
+  board.className = 'arcade-board tic-tac-toe-board'
+  board.replaceChildren(...game.board.map((symbol, index) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = `tic-tac-toe-cell${symbol ? ' symbol-' + symbol.toLowerCase() : ''}${game.winLine?.includes(index) ? ' winning-cell' : ''}`
+    button.textContent = symbol || ''
+    button.setAttribute('aria-label', `Клетка ${index + 1}${symbol ? ', ' + symbol : ', свободна'}`)
+    button.disabled = !active || game.finished || game.turn !== ownSymbol || !!symbol
+    button.onclick = () => send.ticTacToe(index)
+    return button
+  }))
+  byId('arcade-wave').textContent = `Ваш символ — ${ownSymbol}`
+  byId('arcade-clock').textContent = game.status
+  byId('arcade-result').hidden = !game.finished
+  byId('arcade-result').textContent = game.finished ? game.status : ''
+}
+
 export function showArcade(snapshot, role, connected, action) {
   const changed = launch !== snapshot.launch?.id || current?.wave !== snapshot.round?.wave
   const finished = snapshot.round?.finished
@@ -145,11 +204,22 @@ export function showArcade(snapshot, role, connected, action) {
   byId('arcade-result').hidden = !finished
   if (!current) return
   const chess = current.kind === 'chess'
-  byId('arcade-timer-bar').parentElement.hidden = chess
-  byId('arcade-host').parentElement.parentElement.hidden = chess
+  const checkers = current.kind === 'checkers'
+  const ticTacToe = current.kind === 'tic-tac-toe'
+  const boardGame = chess || checkers || ticTacToe
+  byId('arcade-timer-bar').parentElement.hidden = boardGame
+  byId('arcade-host').parentElement.parentElement.hidden = boardGame
   if (chess) {
     if (launch !== snapshot.launch?.id) chessSelected = null
     paintChess()
+    return
+  }
+  if (checkers) {
+    paintCheckers()
+    return
+  }
+  if (ticTacToe) {
+    paintTicTacToe()
     return
   }
   if (previousState !== snapshot) {

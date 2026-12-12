@@ -110,6 +110,20 @@ function chessInput(from, to, promotion) {
   }).catch(() => {})
 }
 
+function checkersInput(from, to) {
+  if (!connected || !state.round || state.round.finished) return
+  post(path('command'), {
+    id: commandId(), type: 'checkers', launchId: state.launch.id, from, to,
+  }).catch(() => {})
+}
+
+function ticTacToeInput(cell) {
+  if (!connected || !state.round || state.round.finished) return
+  post(path('command'), {
+    id: commandId(), type: 'ticTacToe', launchId: state.launch.id, cell,
+  }).catch(() => {})
+}
+
 async function command(body, replay = false) {
   if (!connected || pending) return
   pending = true
@@ -173,9 +187,12 @@ function render() {
     return button
   })
   byId('catalog').replaceChildren(...catalogButtons)
-  byId('chess-side-wrap').hidden = state.gameId !== 'chess' || !!state.launch
-  byId('chess-side').value = state.chessSide || 'random'
-  byId('chess-side').disabled = !host || !connected || pending
+  byId('side-choice-wrap').hidden = !['chess', 'checkers'].includes(state.gameId) || !!state.launch
+  byId('side-choice').value = state.sideChoice || 'random'
+  byId('side-choice').disabled = !host || !connected || pending
+  byId('symbol-choice-wrap').hidden = state.gameId !== 'tic-tac-toe' || !!state.launch
+  byId('symbol-choice').value = state.symbolChoice || 'random'
+  byId('symbol-choice').disabled = !host || !connected || pending
   if (focusedGame && editable) catalogButtons.find(button => button.dataset.game === focusedGame)?.focus({ preventScroll: true })
   byId('game-selection').hidden = !!state.launch
   byId('catalog-hint').textContent = chooser ? 'Сейчас ваш ход выбрать игру.' : 'Следующую игру выбирает напарник.'
@@ -194,7 +211,7 @@ function render() {
   byId('next').textContent = state.chooser === 'host' ? 'Передать выбор другу' : 'Вернуть выбор ведущему'
   byId('next').disabled = !connected || pending
   byId('launch').hidden = !state.launch
-  showArcade(state, me.role, connected, { arcade: arcadeInput, chess: chessInput })
+  showArcade(state, me.role, connected, { arcade: arcadeInput, chess: chessInput, checkers: checkersInput, ticTacToe: ticTacToeInput })
   if (state.launch) {
     const game = games.find(game => game.id === state.launch.gameId)
     byId('launch-label').textContent = 'Старт ' + state.launch.id.slice(0, 8).toUpperCase()
@@ -250,7 +267,8 @@ function eventLabel({ name, role, detail }) {
     case 'disconnect': return label + ' потерял связь'
     case 'reconnect': return label + ' вернулся · ' + detail.offlineMs + ' мс вне комнаты'
     case 'select': return label + ' выбрал игру · ' + games.find(game => game.id === detail.gameId).title
-    case 'chessSide': return 'Ведущий выбрал цвет · ' + ({ 'host-white':'белые', 'host-black':'чёрные', random:'случайно' }[detail.value])
+    case 'sideChoice': return 'Ведущий выбрал цвет · ' + ({ 'host-white':'белые', 'host-black':'чёрные', random:'случайно' }[detail.value])
+    case 'symbolChoice': return 'Ведущий выбрал символ · ' + ({ 'host-x':'X', 'host-o':'O', random:'случайно' }[detail.value])
     case 'ready': return label + (detail.value ? ' готов' : ' снял готовность')
     case 'start': return 'Совместный старт · ' + detail.launchId.slice(0, 8).toUpperCase()
     case 'finish': return 'Раунд завершён · командный счёт ' + detail.score
@@ -310,7 +328,8 @@ byId('ready').onclick = () => command({
 byId('start').onclick = () => command({ type: 'start' })
 byId('feedback-easy').onclick = () => submitFeedback('easy')
 byId('feedback-difficult').onclick = () => submitFeedback('difficult')
-byId('chess-side').onchange = event => command({ type: 'chessSide', value: event.target.value })
+byId('side-choice').onchange = event => command({ type: 'sideChoice', value: event.target.value })
+byId('symbol-choice').onchange = event => command({ type: 'symbolChoice', value: event.target.value })
 byId('next').onclick = () => command({ type: 'next' })
 byId('replay').onclick = () => command(lastStart, true)
 byId('pause').onclick = () => {

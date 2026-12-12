@@ -1,5 +1,7 @@
 import { randomInt } from 'node:crypto'
 import { createChessGame, playChessMove } from './chess-engine.mjs'
+import { createCheckersGame, playCheckersMove } from './checkers-engine.mjs'
+import { createTicTacToeGame, playTicTacToeMove } from './tic-tac-toe-engine.mjs'
 
 export const roles = ['host', 'guest']
 const rounds = {
@@ -21,6 +23,8 @@ function board(kind, wave, random) {
 
 export function createRound(kind, now, random = randomInt) {
   if (kind === 'chess') return { kind, chess: createChessGame(), colors: { white: 'host', black: 'guest' }, finished: false, scores: { host: 0, guest: 0 } }
+  if (kind === 'checkers') return { kind, checkers: createCheckersGame(), colors: { white: 'host', black: 'guest' }, finished: false, scores: { host: 0, guest: 0 } }
+  if (kind === 'tic-tac-toe') return { kind, ticTacToe: createTicTacToeGame(), symbols: { X: 'host', O: 'guest' }, finished: false, scores: { host: 0, guest: 0 } }
   const config = rounds[kind]
   const startsAt = now + 2400
   return {
@@ -32,7 +36,7 @@ export function createRound(kind, now, random = randomInt) {
 }
 
 export function advanceRound(round, now, connected = roles, random = randomInt) {
-  if (round.kind === 'chess') return false
+  if (['chess', 'checkers', 'tic-tac-toe'].includes(round.kind)) return false
   if (round.finished || now < round.waveEndsAt) return false
   while (now >= round.waveEndsAt) {
     if (round.kind === 'flight') {
@@ -57,6 +61,25 @@ export function playChessAction(round, role, from, to, promotion) {
   const next = playChessMove(round.chess, round.colors?.white === role ? 'w' : 'b', from, to, promotion)
   if (!next) return false
   round.chess = next
+  round.finished = next.finished
+  return true
+}
+
+export function playCheckersAction(round, role, from, to) {
+  if (round.kind !== 'checkers' || round.finished) return false
+  const next = playCheckersMove(round.checkers, round.colors?.white === role ? 'w' : 'b', from, to)
+  if (!next) return false
+  round.checkers = next
+  round.finished = next.finished
+  return true
+}
+
+export function playTicTacToeAction(round, role, cell) {
+  if (round.kind !== 'tic-tac-toe' || round.finished) return false
+  const symbol = round.symbols?.X === role ? 'X' : 'O'
+  const next = playTicTacToeMove(round.ticTacToe, symbol, cell)
+  if (!next) return false
+  round.ticTacToe = next
   round.finished = next.finished
   return true
 }

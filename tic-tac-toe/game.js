@@ -1,0 +1,4 @@
+import { createTicTacToeGame, playTicTacToeMove } from '/tic-tac-toe-engine.js'
+const board=document.querySelector('#board'),status=document.querySelector('#status'),history=document.querySelector('#history');let game
+function render(){board.replaceChildren(...game.board.map((symbol,index)=>{const b=document.createElement('button');b.className=`cell ${symbol?.toLowerCase()||''}${game.winLine?.includes(index)?' win':''}`;b.textContent=symbol||'';b.disabled=!!symbol||game.finished;b.onclick=()=>{game=playTicTacToeMove(game,game.turn,index);render()};return b}));status.textContent=game.status;history.innerHTML=game.history.map((cell,index)=>`<li>${index%2?'O':'X'} — клетка ${cell+1}</li>`).join('')}
+function reset(){game=createTicTacToeGame();render()}document.querySelector('#new-game').onclick=()=>{if(!game.history.length||confirm('Начать новую партию?'))reset()};reset()

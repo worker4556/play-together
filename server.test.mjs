@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { performance } from 'node:perf_hooks'
-import { advanceRound, createRound, playAction, playChessAction } from './arcade.mjs'
+import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction } from './arcade.mjs'
 
 async function startServer(t, pilotKey = '') {
   const server = spawn(process.execPath, ['server.mjs', '--demo'], {
@@ -259,6 +259,8 @@ test('два игрока проходят три игры, восстанавл
     ['pulse', 1, 1, 1, 1, 0],
     ['flight', 1, 1, 1, 0, 0],
     ['chess', 0, 0, 0, 0, 0],
+    ['checkers', 0, 0, 0, 0, 0],
+    ['tic-tac-toe', 0, 0, 0, 0, 0],
   ])
 })
 
@@ -271,6 +273,36 @@ test('шахматы синхронно принимают только ход �
   assert.equal(playChessAction(round, 'host', 51, 35), false)
   assert.equal(playChessAction(round, 'guest', 12, 28), true)
   assert.deepEqual(round.chess.history, ['e4', 'e5'])
+})
+
+test('шашки требуют взятие и продолжают серию одной шашкой', () => {
+  const round = createRound('checkers', Date.now())
+  round.checkers.board.fill(null)
+  round.checkers.board[42] = 'w'
+  round.checkers.board[35] = 'b'
+  round.checkers.board[21] = 'b'
+  assert.equal(playCheckersAction(round, 'guest', 42, 28), false)
+  assert.equal(playCheckersAction(round, 'host', 42, 33), false)
+  assert.equal(playCheckersAction(round, 'host', 42, 28), true)
+  assert.equal(round.checkers.forced, 28)
+  assert.equal(round.checkers.turn, 'w')
+  assert.equal(playCheckersAction(round, 'host', 28, 14), true)
+  assert.equal(round.checkers.board[14], 'w')
+  assert.equal(round.checkers.turn, 'b')
+})
+
+test('крестики-нолики соблюдают очередь и определяют победу', () => {
+  const round = createRound('tic-tac-toe', Date.now())
+  assert.equal(playTicTacToeAction(round, 'guest', 0), false)
+  assert.equal(playTicTacToeAction(round, 'host', 0), true)
+  assert.equal(playTicTacToeAction(round, 'host', 1), false)
+  assert.equal(playTicTacToeAction(round, 'guest', 3), true)
+  assert.equal(playTicTacToeAction(round, 'host', 1), true)
+  assert.equal(playTicTacToeAction(round, 'guest', 4), true)
+  assert.equal(playTicTacToeAction(round, 'host', 2), true)
+  assert.equal(round.finished, true)
+  assert.equal(round.ticTacToe.winner, 'X')
+  assert.deepEqual(round.ticTacToe.winLine, [0, 1, 2])
 })
 
 test('полёт оценивает выбранный коридор для каждого игрока на границе волны', () => {

@@ -3,12 +3,14 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { performance } from 'node:perf_hooks'
 import { analyticsSnapshot, createRoomAnalytics, recordFeedback, recordPlay, recordRoomEvent } from './analytics.mjs'
-import { advanceRound, createRound, playAction, playChessAction, roundSnapshot } from './arcade.mjs'
+import { advanceRound, createRound, playAction, playChessAction, playCheckersAction, playTicTacToeAction, roundSnapshot } from './arcade.mjs'
 
 const assets = new Map([
   ['/app.js', ['text/javascript', 'public/app.js']],
   ['/arcade.js', ['text/javascript', 'public/arcade.js']],
   ['/chess-engine.js', ['text/javascript', 'chess-engine.mjs']],
+  ['/checkers-engine.js', ['text/javascript', 'checkers-engine.mjs']],
+  ['/tic-tac-toe-engine.js', ['text/javascript', 'tic-tac-toe-engine.mjs']],
   ['/style.css', ['text/css', 'public/style.css']],
   ['/analytics', ['text/html', 'public/analytics.html']],
   ['/analytics.js', ['text/javascript', 'public/analytics.js']],
@@ -16,6 +18,12 @@ const assets = new Map([
   ['/chess/chess.js', ['text/javascript', 'chess/chess.js']],
   ['/chess/styles.css', ['text/css', 'chess/styles.css']],
   ['/chess/layout-fix.css', ['text/css', 'chess/layout-fix.css']],
+  ['/checkers/', ['text/html', 'checkers/index.html']],
+  ['/checkers/checkers.js', ['text/javascript', 'checkers/checkers.js']],
+  ['/checkers/styles.css', ['text/css', 'checkers/styles.css']],
+  ['/tic-tac-toe/', ['text/html', 'tic-tac-toe/index.html']],
+  ['/tic-tac-toe/game.js', ['text/javascript', 'tic-tac-toe/game.js']],
+  ['/tic-tac-toe/styles.css', ['text/css', 'tic-tac-toe/styles.css']],
   ['/catalog.json', ['application/json', 'catalog.json']],
   ['/', ['text/html', 'public/index.html']],
 ].map(([url, [mime, file]]) => [url, [mime, readFileSync(new URL(file, import.meta.url))]]))
@@ -58,7 +66,8 @@ async function readJson(req) {
 function makeRoom() {
   return {
     id: randomUUID(), gameId: null, chooser: 'host', members: new Map(),
-    chessSide: 'random',
+    sideChoice: 'random',
+    symbolChoice: 'random',
     version: 0, selection: 0, launch: null, round: null, log: [], commands: new Map(),
     analytics: createRoomAnalytics(performance.now()), roundPlayers: new Set(), feedback: new Set(),
   }
@@ -78,7 +87,8 @@ function publicState(room) {
       id, role, ready, connected: !!stream,
     })),
     launch: room.launch, round: roundSnapshot(room.round), serverTime: Date.now(),
-    chessSide: room.chessSide,
+    sideChoice: room.sideChoice,
+    symbolChoice: room.symbolChoice,
     log: room.log.slice(-30),
     demo, pilotEntry,
   }
@@ -107,7 +117,7 @@ function updateBoard(room, now) {
 }
 
 function scheduleRound(room, round) {
-  if (round.finished || round.kind === 'chess') return
+  if (round.finished || ['chess', 'checkers', 'tic-tac-toe'].includes(round.kind)) return
   setTimeout(() => {
     if (room.round !== round) return
     updateBoard(room, Date.now())
@@ -182,14 +192,44 @@ function apply(room, member, data) {
     }
     return { accepted }
   }
-  if (data.type === 'chessSide') {
+  if (data.type === 'checkers') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = playCheckersAction(room.round, member.role, data.from, data.to)
+    if (accepted) {
+      recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.checkers.status })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
+  if (data.type === 'ticTacToe') {
+    if (!room.round || room.launch.id !== data.launchId) return { accepted: false }
+    const accepted = playTicTacToeAction(room.round, member.role, data.cell)
+    if (accepted) {
+      recordPlay(room, member.role)
+      if (room.round.finished) event(room, 'finish', null, { score: 0, result: room.round.ticTacToe.status })
+      else broadcast(room)
+    }
+    return { accepted }
+  }
+  if (data.type === 'sideChoice') {
     if (member.role !== 'host') throw new RequestError(403, 'Цвет выбирает ведущий.')
-    if (room.gameId !== 'chess' || room.launch) throw new RequestError(409, 'Сначала выберите шахматы.')
+    if (!['chess', 'checkers'].includes(room.gameId) || room.launch) throw new RequestError(409, 'Сначала выберите настольную игру.')
     if (!['host-white', 'host-black', 'random'].includes(data.value)) throw new RequestError(400, 'Неизвестный вариант цвета.')
-    if (room.chessSide === data.value) return
-    room.chessSide = data.value
+    if (room.sideChoice === data.value) return
+    room.sideChoice = data.value
     for (const player of room.members.values()) player.ready = false
-    event(room, 'chessSide', member, { value: data.value })
+    event(room, 'sideChoice', member, { value: data.value })
+    return
+  }
+  if (data.type === 'symbolChoice') {
+    if (member.role !== 'host') throw new RequestError(403, 'Символ выбирает ведущий.')
+    if (room.gameId !== 'tic-tac-toe' || room.launch) throw new RequestError(409, 'Сначала выберите крестики-нолики.')
+    if (!['host-x', 'host-o', 'random'].includes(data.value)) throw new RequestError(400, 'Неизвестный символ.')
+    if (room.symbolChoice === data.value) return
+    room.symbolChoice = data.value
+    for (const player of room.members.values()) player.ready = false
+    event(room, 'symbolChoice', member, { value: data.value })
     return
   }
   if (data.type === 'next' && room.round?.finished) {
@@ -209,7 +249,8 @@ function apply(room, member, data) {
     if (!game) throw new RequestError(400, 'Выберите игру из каталога.')
     if (room.gameId === game.id) return
     room.gameId = game.id
-    if (game.id !== 'chess') room.chessSide = 'random'
+    if (!['chess', 'checkers'].includes(game.id)) room.sideChoice = 'random'
+    if (game.id !== 'tic-tac-toe') room.symbolChoice = 'random'
     room.selection += 1
     for (const player of room.members.values()) player.ready = false
     event(room, 'select', member, { gameId: game.id })
@@ -232,11 +273,17 @@ function apply(room, member, data) {
     const id = randomUUID()
     room.launch = { id, gameId: room.gameId, at: new Date().toISOString() }
     room.round = createRound(room.gameId, Date.now())
-    if (room.gameId === 'chess') {
-      const white = room.chessSide === 'random'
+    if (room.gameId === 'chess' || room.gameId === 'checkers') {
+      const white = room.sideChoice === 'random'
         ? (Math.random() < 0.5 ? 'host' : 'guest')
-        : (room.chessSide === 'host-white' ? 'host' : 'guest')
+        : (room.sideChoice === 'host-white' ? 'host' : 'guest')
       room.round.colors = { white, black: white === 'host' ? 'guest' : 'host' }
+    }
+    if (room.gameId === 'tic-tac-toe') {
+      const x = room.symbolChoice === 'random'
+        ? (Math.random() < 0.5 ? 'host' : 'guest')
+        : (room.symbolChoice === 'host-x' ? 'host' : 'guest')
+      room.round.symbols = { X: x, O: x === 'host' ? 'guest' : 'host' }
     }
     room.roundPlayers.clear()
     room.feedback.clear()
@@ -288,6 +335,14 @@ const server = createServer(async (req, res) => {
     }
     if (method === 'GET' && path === '/chess') {
       res.writeHead(308, { Location: '/chess/' })
+      return res.end()
+    }
+    if (method === 'GET' && path === '/checkers') {
+      res.writeHead(308, { Location: '/checkers/' })
+      return res.end()
+    }
+    if (method === 'GET' && path === '/tic-tac-toe') {
+      res.writeHead(308, { Location: '/tic-tac-toe/' })
       return res.end()
     }
     if (method === 'POST' && path === '/api/rooms') {

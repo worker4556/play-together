@@ -135,6 +135,8 @@ input { width: 100%; padding: 8px 10px; border: 1px solid var(--stroke); border-
 .game-symbol.pulse { background: #f8e1d8; color: #8a2d43; }
 .game-symbol.flight { background: #dbe9f2; color: #235471; }
 .game-symbol.chess { background: #e7e2d5; color: #2f352b; }
+.game-symbol.checkers { background: #ead9c5; color: #713e27; }
+.game-symbol.tic-tac-toe { background: #e2e8f4; color: #344f82; font-size: 1rem; letter-spacing: -.08em; }
 .chess-side { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 12px; border: 1px solid var(--stroke); border-radius: 10px; font-weight: 650; }
 .chess-side select { min-width: 130px; padding: 8px 10px; border: 1px solid var(--stroke); border-radius: 7px; background: var(--white); font: inherit; }
 .chess-board { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); aspect-ratio: 1; padding: 0; overflow: hidden; border-radius: 7px; }
@@ -144,6 +146,15 @@ input { width: 100%; padding: 8px 10px; border: 1px solid var(--stroke); border-
 .chess-cell.selected-square { box-shadow: inset 0 0 0 4px #f4d15d; }
 .chess-cell.move-square::after { content: ""; width: 20%; aspect-ratio: 1; border-radius: 50%; background: #17211570; }
 .chess-cell.capture-square::after { content: ""; position: absolute; inset: 8%; border: 4px solid #f4d15d; border-radius: 50%; }
+.checker-piece { position: relative; z-index: 2; display: grid; place-items: center; width: 68%; aspect-ratio: 1; border-radius: 50%; box-shadow: inset 0 0 0 4px #ffffff22, 0 4px 5px #0007; font: 700 1rem/1 system-ui; }
+.white-checker { background: #f7eed9; color: #765d2b; border: 2px solid #c9b991; }
+.black-checker { background: #282b27; color: #f1c95d; border: 2px solid #111; }
+.king-checker::after { content: ""; position: absolute; inset: 18%; border: 2px solid currentColor; border-radius: 50%; }
+.tic-tac-toe-board { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; aspect-ratio: 1; max-width: 520px; margin-inline: auto; }
+.tic-tac-toe-cell { border: 0; border-radius: 8px; background: #f0eee6; color: #20231d; font: 800 clamp(3rem, 9vw, 6rem)/1 system-ui; cursor: pointer; }
+.tic-tac-toe-cell.symbol-x { color: #536f36; }
+.tic-tac-toe-cell.symbol-o { color: #7259a3; }
+.tic-tac-toe-cell.winning-cell { background: #dbfa72; box-shadow: inset 0 0 0 4px #a5c43f; }
 .launch { margin-top: 0; background: #efede3; }
 .arcade { margin: 16px 0 8px; border-radius: 10px; padding: 12px; background: #1c2230; color: #f8f7f2; }
 .arcade-status, .arcade-score { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; font-size: .85rem; }

@@ -269,11 +269,10 @@ function showRoom() {
   connect()
 }
 
-byId('enter').onclick = enterRoom
-byId('preview-invite')?.addEventListener('click', () => {
-  if (session || byId('enter').disabled) return
-  enterRoom()
-})
+byId('entry-form').onsubmit = event => {
+  event.preventDefault()
+  if (!session && !byId('enter').disabled) enterRoom()
+}
 byId('pick-game').onclick = () => {
   byId('game-selection').scrollIntoView()
   byId('catalog').querySelector('button:not(:disabled)')?.focus({ preventScroll: true })
@@ -350,16 +349,27 @@ try {
   } else {
     syncHeader(false)
     if (inviteRoom) {
-      document.querySelector('.preview-slots').hidden = true
-      document.querySelector('.entry-card h2').textContent = 'Вход по приглашению'
       byId('entry-title').textContent = 'Друг зовёт играть'
-      byId('entry-text').textContent = 'Войдите в комнату, чтобы увидеть выбранную игру.'
+      byId('entry-text').textContent = 'Войдите по приглашению. Когда оба будете готовы, ведущий запустит игру.'
       byId('enter').textContent = 'Войти в комнату'
-      byId('entry-meta').textContent = 'Гостевой вход · слот уже ждёт вас'
     }
     byId('enter').disabled = false
   }
-  byId('splash').classList.add('loaded')
+  const intro = byId('splash')
+  if (session || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    intro.hidden = true
+  } else {
+    const wait = Math.max(0, 1060 - (performance.now() - introStart))
+    intro.style.setProperty('--wait', wait + 'ms')
+    intro.classList.add('loaded')
+    const dismiss = () => {
+      intro.hidden = true
+      document.removeEventListener('keydown', dismiss)
+    }
+    intro.addEventListener('click', dismiss, { once: true })
+    document.addEventListener('keydown', dismiss)
+    setTimeout(dismiss, wait + 240)
+  }
 } catch (error) {
   console.error(error)
   byId('boot-status').textContent = 'Не удалось загрузить игры. Проверьте соединение.'

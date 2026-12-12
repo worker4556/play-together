@@ -8,15 +8,26 @@
   <link rel="stylesheet" href="/app/styles.css">
   <script type="module" src="/pages/room/index.js"></script>
 </head>
-<body>
+<body class="play">
   <div id="splash" role="status" aria-live="polite">
-    <img src="/app/brand-mark.svg" width="172" height="121" alt="">
+    <div class="flyby" aria-hidden="true">
+      <div id="streaks"></div>
+      <img src="/app/pad.svg" width="240" height="158" alt="">
+    </div>
     <strong>Играем вместе</strong>
     <span id="boot-status">Загружаем игры…</span>
     <a class="secondary" href="" id="retry-load" hidden>Повторить загрузку</a>
     <noscript>Включите JavaScript и обновите страницу.</noscript>
   </div>
   <script>
+    const introStart = performance.now()
+    const streaks = document.getElementById('streaks')
+    for (let i = 0; i < 32; i++) {
+      const line = document.createElement('i')
+      line.style.setProperty('--angle', (i * 11.25 + (i % 3) * 2) + 'deg')
+      line.style.setProperty('--delay', (140 + (i * 67) % 310) + 'ms')
+      streaks.append(line)
+    }
     const bootTimeout = setTimeout(() => {
       document.getElementById('boot-status').textContent = 'Загрузка затянулась. Проверьте соединение.'
       document.getElementById('retry-load').hidden = false
@@ -33,7 +44,7 @@
     <div class="header-actions">
       <span id="connection" aria-live="polite" hidden></span>
       <a class="ghost" href="/analytics" target="_blank" rel="noopener">Аналитика</a>
-      <a class="ghost" href="/leaderboard" target="_blank" rel="noopener">Рейтинг ↗</a>
+      <a class="ghost" href="/leaderboard" target="_blank" rel="noopener">Рейтинг</a>
     </div>
   </header>
 
@@ -41,54 +52,21 @@
     <div id="notice" role="alert" hidden></div>
 
     <section id="entry" class="page-hero" aria-labelledby="entry-title">
-      <div class="welcome">
-        <div>
-          <span class="welcome-tag">ИГРАЕМ ВМЕСТЕ</span>
-          <h1 id="entry-title">Лобби для двоих</h1>
-      <p id="entry-text" class="lede">Пригласите друга по ссылке, выберите игру и начните партию прямо в браузере.</p>
-        </div>
-        <img src="/app/brand-mark.svg" width="220" height="155" alt="">
+      <div class="entry-copy">
+        <h1 id="entry-title">Игра на двоих</h1>
+        <p id="entry-text" class="lede">Создайте комнату и отправьте ссылку другу. По ней вы сможете запускать разные игры вместе.</p>
+        <form id="entry-form">
+          <label for="leaderboard-name">Имя в рейтинге</label>
+          <input id="leaderboard-name" maxlength="24" autocomplete="nickname" placeholder="По желанию">
+          <button type="submit" id="enter" class="primary" disabled>Создать комнату</button>
+        </form>
       </div>
-      <div class="lobby-card entry-card">
-        <div class="lobby-card-head">
-          <div>
-            <h2>Новая комната</h2>
-          </div>
-          <span class="pill">2 игрока</span>
-        </div>
-        <div class="lobby-slots preview-slots">
-          <div class="lobby-slot filled" aria-hidden="true">
-            <span class="icon-wrap avatar host">
-              <svg class="icon" viewBox="0 0 24 24" width="32" height="32" fill="none" overflow="visible" aria-hidden="true">
-                <circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="1.75"/>
-                <path d="M5.5 18.5c1.4-2.8 3.7-4.25 6.5-4.25s5.1 1.45 6.5 4.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
-              </svg>
-            </span>
-            <div class="slot-copy">
-              <strong>Вы</strong>
-              <span class="slot-meta">Ведущий</span>
-            </div>
-          </div>
-          <div class="lobby-slot empty">
-            <button type="button" class="slot-hit" id="preview-invite" aria-label="Создать комнату и пригласить друга">
-              <span class="icon-wrap slot-plus">
-                <svg class="icon" viewBox="0 0 24 24" width="64" height="64" fill="none" overflow="visible" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/>
-                  <path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                </svg>
-              </span>
-              <div class="slot-copy">
-                <strong>Открытый слот</strong>
-                <span class="slot-meta">Пригласить друга</span>
-              </div>
-            </button>
-          </div>
-        </div>
-        <div class="lobby-foot">
-          <p class="muted" id="entry-meta">В следующем окне появится ссылка для друга.</p>
-          <button id="enter" class="primary" disabled>Создать комнату</button>
-          <label>Имя в рейтинге <input id="leaderboard-name" maxlength="24" autocomplete="nickname" placeholder="По желанию"></label>
-        </div>
+      <div class="duo" aria-hidden="true">
+        <svg viewBox="0 0 440 400" fill="none" stroke="#72757b" stroke-width="5" stroke-linecap="round">
+          <path d="M148 88C103 4 259 2 263 70S135 158 95 226C49 311 210 395 344 344S402 139 317 156Q264 165 285 232"/>
+        </svg>
+        <img src="/app/pad.svg" alt="" width="360" height="236">
+        <img src="/app/pad.svg" alt="" width="360" height="236">
       </div>
     </section>
 
@@ -222,7 +200,7 @@
           <div class="catalog-tools">
       <label class="search" aria-label="Поиск игры" hidden>
         <span class="icon-wrap search-icon" id="search-icon" aria-hidden="true"></span>
-        <input id="lobby-search" type="search" placeholder="Найти игру в каталоге…" autocomplete="off">
+        <input id="lobby-search" type="search" placeholder="Название или жанр" autocomplete="off">
       </label>
             <button class="secondary" id="reset-search" hidden>Сбросить</button>
           </div>

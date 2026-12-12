@@ -29,6 +29,7 @@ const assets = new Map([
   ['/shared/ui/icons.js', ['text/javascript', 'public/shared/ui/icons.js']],
   ['/shared/ui/game-icons.js', ['text/javascript', 'public/shared/ui/game-icons.js']],
   ['/app/styles.css', ['text/css', 'public/app/styles.css']],
+  ['/app/pad.svg', ['image/svg+xml', 'public/app/pad.svg']],
   ['/app/brand-mark.svg', ['image/svg+xml', 'public/app/brand-mark.svg']],
   ['/app/fonts/Gilroy-Regular.woff2', ['font/woff2', 'public/app/fonts/Gilroy-Regular.woff2']],
   ['/app/fonts/Gilroy-Medium.woff2', ['font/woff2', 'public/app/fonts/Gilroy-Medium.woff2']],

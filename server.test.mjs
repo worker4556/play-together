@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { newSeries, recordResult, spectatorState } from './party.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -459,4 +460,25 @@ test('полёт оценивает выбранный коридор для к�
   assert.equal(playAction(round, 'guest', 1, 2, boundary), true)
   advanceRound(round, round.waveEndsAt, ['host'], first)
   assert.deepEqual(round.scores, { host: 1, guest: 0 })
+})
+
+test('серия учитывает каждый результат один раз, зрители не получают закрытые поля', () => {
+  const series = newSeries()
+  assert.equal(new Set(series.games).size, 5)
+  const recap = { games: {}, results: { host: 0, guest: 0, draw: 0, 'team-loss': 0 } }
+  const room = { series, recap }
+  for (const kind of ['slash', 'flight', 'pulse', 'air-hockey', 'ping-pong']) {
+    room.launch = { id: randomUUID(), gameId: kind }
+    room.round = createRound(kind, Date.now())
+    room.round.finished = true
+    room.round.scores.host = 1
+    recordResult(room)
+    recordResult(room)
+  }
+  assert.equal(recap.lastSeries.host, 5)
+  assert.equal(series.results.length, 5)
+  for (const kind of ['sea-battle', 'uno', 'blackjack', 'spider-duel']) {
+    room.round = createRound(kind, Date.now())
+    assert.equal(spectatorState(room).round, null)
+  }
 })

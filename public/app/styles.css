@@ -1197,3 +1197,29 @@ body.crm .site-header {
   font-weight: 700;
   box-shadow: var(--shadow);
 }
+
+#party-tools { margin-top: 16px; }
+#mode-note:empty { display: none; }
+#mode-note { margin: 14px 0 0; line-height: 1.5; }
+#pick-card {
+  margin: 16px auto 0;
+  max-width: 480px;
+  padding: clamp(16px, 4vw, 36px);
+  border-radius: 22px;
+  background: linear-gradient(125deg, #392871, #191727);
+  touch-action: pan-y;
+  user-select: none;
+}
+#pick-card h2 { margin: 12px 0; }
+#pick-card p { margin-bottom: 20px; }
+#recap-dialog {
+  width: min(94vw, 630px);
+  margin: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--surface-3);
+  border-radius: 20px;
+  padding: 18px;
+}
+#recap-dialog::backdrop { background: #000a; }
+#evening { width: 100%; border-radius: 12px; margin-bottom: 14px; }

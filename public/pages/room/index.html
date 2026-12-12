@@ -93,6 +93,7 @@
           </div>
           <div class="lobby-head-actions">
             <span class="pill" id="room-code"></span>
+            <button id="watch-link" class="secondary" hidden>Ссылка зрителю</button>
             <button id="invite" class="secondary">Пригласить</button>
           </div>
         </div>
@@ -138,6 +139,33 @@
         </div>
       </div>
 
+      <section id="party-tools" class="panel" hidden>
+        <div class="comms-row">
+          <button id="pick" class="secondary">Выбрать свайпами</button>
+          <button id="party" class="secondary">Серия из 5 игр</button>
+          <button id="cancel-mode" class="secondary">Вернуться к каталогу</button>
+          <button id="recap" class="secondary">Итоги вечера</button>
+          <span id="watch-count" class="muted"></span>
+        </div>
+        <p id="mode-note" role="status"></p>
+        <div id="pick-card" hidden>
+          <span class="kicker" id="card-index"></span>
+          <h2 id="card-title"></h2>
+          <p id="card-detail"></p>
+          <div class="comms-row">
+            <button class="secondary" id="skip">← Пропустить</button>
+            <button class="primary" id="like">Хочу играть →</button>
+          </div>
+        </div>
+      </section>
+      <dialog id="recap-dialog">
+        <canvas id="evening" width="1000" height="620" aria-label="Итоги вечера"></canvas>
+        <div class="comms-row">
+          <button id="save-image" class="primary">Скачать PNG</button>
+          <button id="share-image" class="secondary">Поделиться</button>
+          <button id="close-recap" class="secondary">Закрыть</button>
+        </div>
+      </dialog>
       <div class="panel catalog-panel">
         <div id="game-selection">
           <div class="section-head">
@@ -179,6 +207,7 @@
             </div>
           </div>
           <p id="arcade-result" class="arcade-result" role="status" hidden></p>
+          <button id="advance" class="primary" hidden>Следующая игра</button>
           <button id="rematch" class="primary" hidden>Сыграть ещё раз</button>
           <a id="game-leaderboard" class="secondary leaderboard-link" href="/leaderboard" target="_blank" rel="noopener" hidden>Рейтинг этой игры ↗</a>
           <section class="room-chat" aria-labelledby="room-chat-title">

@@ -1,3 +1,4 @@
+import { setupParty, spectate } from '/pages/room/party.js'
 import { setupVoice } from '/pages/room/voice.js'
 import {
   byId,
@@ -78,7 +79,10 @@ byId('room-chat-form').onsubmit = async event => {
   }
 }
 
+const party = setupParty(sendCommand)
+
 function redraw() {
+  if (state) party(state, session, games, connected && !pending)
   renderChat()
   renderRoom({
     state,
@@ -279,7 +283,7 @@ byId('feedback-difficult').onclick = () => submitFeedback('difficult')
 byId('side-choice').onchange = event => sendCommand({ type: 'sideChoice', value: event.target.value })
 byId('symbol-choice').onchange = event => sendCommand({ type: 'symbolChoice', value: event.target.value })
 byId('next').onclick = () => sendCommand({ type: 'next' })
-byId('rematch').onclick = () => sendCommand({ type: 'rematch' })
+
 byId('reconnect').onclick = reconnect
 byId('replay').onclick = () => sendCommand(lastStart, true)
 byId('pause').onclick = () => {
@@ -311,7 +315,9 @@ window.addEventListener('pageshow', event => {
 })
 
 games = await fetch('/catalog.json').then(response => response.json())
-if (session) {
+if (location.hash.startsWith('#watch=')) {
+  spectate(games, location.hash.slice(7))
+} else if (session) {
   showRoom()
 } else {
   syncHeader(false)

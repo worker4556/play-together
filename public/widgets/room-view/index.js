@@ -12,9 +12,11 @@ function el(tag, className, text) {
 
 function nextStep(state, connected, host, chooser, bothReady, rejoined, me) {
   if (!connected) return 'Дождитесь восстановления связи.'
+  if (state.picking) return state.card ? 'Оцените игру на карточке.' : 'Ждём друга.'
+  if (state.series && state.round?.finished) return state.series.results.length === 5 ? 'Серия завершена.' : 'Ведущий открывает следующий этап.'
   if (state.launch) {
     return state.round.finished
-      ? (host ? 'Можно сыграть ещё раз или передать выбор игры.' : 'Ведущий может повторить игру или передать вам выбор.')
+      ? 'Два голоса за реванш сразу запускают новую партию.'
       : (state.round.pausedAt != null ? 'Раунд на паузе. Продолжим, когда оба будут на связи.' : 'Раунд идёт.')
   }
   if (!state.gameId) return chooser ? 'Выберите игру.' : 'Дождитесь выбора игры.'
@@ -207,7 +209,7 @@ export function renderRoom(ctx) {
   const host = me.role === 'host'
   const chooser = me.role === state.chooser
   const bothReady = state.members.length === 2 && state.members.every(m => m.connected && m.ready)
-  const canChoose = connected && chooser && !state.launch
+  const canChoose = connected && chooser && !state.launch && !state.series && !state.picking
   const query = (byId('lobby-search')?.value || '').trim().toLowerCase()
   const visibleGames = query
     ? games.filter(game =>
@@ -227,7 +229,7 @@ export function renderRoom(ctx) {
   byId('symbol-choice').value = state.symbolChoice || 'random'
   byId('symbol-choice').disabled = !host || !connected || pending
 
-  byId('game-selection').hidden = !!state.launch
+  byId('game-selection').hidden = !!state.launch || state.picking || !!state.series
   byId('catalog-hint').textContent = chooser ? 'Сейчас ваш ход выбрать игру.' : 'Следующую игру выбирает напарник.'
   byId('hint').textContent = nextStep(state, connected, host, chooser, bothReady, rejoined, me)
   byId('invite').hidden = !host
@@ -242,10 +244,11 @@ export function renderRoom(ctx) {
   byId('ready').textContent = me.ready ? 'Снять готовность' : 'Готов'
   byId('start').hidden = !host || !!state.launch
   byId('start').disabled = !connected || pending || !bothReady
-  byId('next').hidden = !host || !state.round?.finished
+  byId('next').hidden = !!state.series || !host || !state.round?.finished
   byId('next').textContent = state.chooser === 'host' ? 'Передать выбор другу' : 'Вернуть выбор ведущему'
   byId('next').disabled = !connected || pending
-  byId('rematch').hidden = !host || !state.round?.finished
+  byId('rematch').hidden = !!state.series || !state.round?.finished
+  byId('rematch').textContent = state.votes.includes(me.role) ? 'Отменить голос · 1/2' : 'Реванш · ' + state.votes.length + '/2'
   byId('rematch').disabled = !connected || pending
 
   byId('launch').hidden = !state.launch

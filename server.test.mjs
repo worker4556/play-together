@@ -393,6 +393,14 @@ test('два игрока проходят три игры, восстанавл
     assert.equal((await send(sportGuest, 'tableSport', { launchId: sport.launch.id, x: .9, y: .75 })).data.accepted, true)
     const playing = s => Math.abs(s.round?.sport?.paddles.guest.y - .75) < .001
     await Promise.all([sportHostEvents.until(playing), returning.until(playing)])
+    assert.equal((await send(sportGuest, 'leaveGame', { launchId: sport.launch.id })).status, 200)
+    const lobby = await sportHostEvents.until(s => s.launch === null && s.gameId === null)
+    assert.equal(lobby.round, null)
+    assert.deepEqual(lobby.members.map(m => m.name), ['Лис', 'Рысь'])
+    assert.ok(lobby.members.every(m => m.connected && !m.ready))
+    assert.equal((await send(sportHost, 'select', { gameId: 'chess' })).status, 200)
+    assert.equal((await send(sportGuest, 'leaveGame', { launchId: sport.launch.id })).status, 409)
+    await returning.until(s => s.gameId === 'chess')
     returning.close()
     sportHostEvents.close()
   }

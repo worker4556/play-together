@@ -125,8 +125,11 @@ export function setupVoice(send) {
 
   join.onclick = async () => {
     if (call) return leave()
+    if (!window.isSecureContext) {
+      return leave('Эта ссылка открыта по HTTP. Попросите ведущего создать комнату по HTTPS и отправить новое приглашение.')
+    }
     if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
-      return leave('Для голоса откройте HTTPS или localhost в современном браузере.')
+      return leave('Откройте приглашение в Chrome или Safari с поддержкой микрофона.')
     }
     const id = call = commandId()
     message = 'Разрешите доступ к микрофону'

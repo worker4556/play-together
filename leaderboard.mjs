@@ -54,6 +54,9 @@ export function createLeaderboard(path) {
         players: Object.fromEntries([...room.members.values()].map(member => [member.role, member.profile])),
       })
     },
+    cancel(room) {
+      save({ id: room.launch.id, finishedAt: new Date().toISOString(), outcome: 'cancelled' })
+    },
     finish(room) {
       const session = sessions.get(room.launch.id)
       if (!session || session.finishedAt) return
@@ -70,7 +73,7 @@ export function createLeaderboard(path) {
           game: session.game, startedAt: session.startedAt, finishedAt, outcome,
           players: { host: players.host.name, guest: players.guest.name }, eligible,
         })
-        if (!finishedAt || !eligible) continue
+        if (!finishedAt || !eligible || outcome === 'cancelled') continue
         for (const [role, player] of Object.entries(players)) {
           if (!rows.has(player.id)) rows.set(player.id, { points: 0, wins: 0, draws: 0, losses: 0, played: 0 })
           const row = rows.get(player.id)
@@ -84,7 +87,7 @@ export function createLeaderboard(path) {
       return {
         games: catalog.map(({ id, title }) => ({ id, title })),
         ranking: [...rows.values()].sort((a,b) => b.points - a.points || b.wins - a.wins || a.name.localeCompare(b.name)),
-        sessions: recent.length, completed: recent.filter(item => item.finishedAt).length,
+        sessions: recent.length, completed: recent.filter(item => item.finishedAt && item.outcome !== 'cancelled').length,
         recent: recent.slice(-30).reverse(),
       }
     },

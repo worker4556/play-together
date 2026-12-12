@@ -97,6 +97,7 @@ function eventLabel(entry, games, members) {
     case 'symbolChoice': return 'Ведущий выбрал символ · ' + ({ 'host-x': 'X', 'host-o': 'O', random: 'случайно' }[detail.value] || detail.value)
     case 'ready': return label + (detail.value ? ' готов' : ' снял готовность')
     case 'start': return 'Совместный старт · ' + String(detail.launchId || '').slice(0, 8).toUpperCase()
+    case 'leaveGame': return label + ' вернул обоих в лобби'
     case 'finish': return 'Раунд завершён · счёт ' + detail.score
     case 'duplicate': return 'Повтор без нового действия · ' + detail.type
     case 'next': return 'Выбор передан · ' + (detail.chooser === 'guest' ? 'другу' : 'ведущему')
@@ -280,8 +281,11 @@ export function renderRoom(ctx) {
   const launch = byId('launch')
   launch.hidden = !state.launch
   const launchId = state.launch?.id || ''
-  if (launch.dataset.round !== launchId) {
+  if ((launch.dataset.round || '') !== launchId) {
     launch.dataset.round = launchId
+    if (!launchId) {
+      requestAnimationFrame(() => byId('room').scrollIntoView({ block: 'start' }))
+    }
     if (launchId && !state.round.finished) {
       requestAnimationFrame(() => launch.scrollIntoView({ block: 'start' }))
     }
@@ -289,6 +293,9 @@ export function renderRoom(ctx) {
   const away = state.members.find(m => !m.connected)
   const waiting = state.launch && !state.round.finished && away
   byId('to-game').hidden = !state.launch
+  byId('leave-game').hidden = !state.launch
+  byId('leave-game').disabled = !connected || pending
+  byId('home-link').hidden = !!state.launch
   byId('match-players').textContent = state.members.map(m =>
     m.name + (m.id === me.id ? ' (вы)' : '')).join('  ·  ')
   byId('recovery').hidden = connected && !waiting

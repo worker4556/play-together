@@ -24,6 +24,7 @@ function row(values) {
 }
 
 function result(session) {
+  if (session.outcome === 'cancelled') return 'Прервана · без очков'
   if (!session.finishedAt) return 'Нет результата'
   if (!session.eligible) return 'Вне зачёта'
   if (session.outcome === 'team-win') return 'Командная цель выполнена'

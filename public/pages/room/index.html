@@ -72,7 +72,7 @@
       <iframe title="Статистика"></iframe>
     </dialog>
     <section id="room" hidden>
-      <a class="back-link" href="/">← На главную</a>
+      <a class="back-link" href="/" id="home-link">← На главную</a>
       <aside id="recovery" hidden>
         <span id="recovery-text" role="status"></span>
         <button class="primary" id="return-play">Вернуться в игру</button>
@@ -221,6 +221,7 @@
 
         <section id="launch" class="launch" hidden>
           <button class="back-link" data-lobby>← В лобби</button>
+          <button id="leave-game" class="secondary" hidden>Выйти из игры</button>
           <p id="match-players"></p>
           <span class="kicker" id="launch-label">Совместный старт</span>
           <h2 id="launch-title"></h2>

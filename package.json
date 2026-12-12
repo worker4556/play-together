@@ -3,11 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.mjs",
     "demo": "node server.mjs --demo",
     "chess": "node chess/server.mjs",
     "test": "node --test"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
   }
 }

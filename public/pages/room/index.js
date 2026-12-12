@@ -9,6 +9,7 @@ import {
   loadLastStart,
   loadSession,
   post,
+  roomEvents,
   roomPath,
   roomUrl,
   saveLastStart,
@@ -122,6 +123,20 @@ function focusGame() {
 }
 
 byId('to-game').onclick = focusGame
+document.querySelector('.site-header .brand').onclick = event => {
+  if (!session) return
+  event.preventDefault()
+  byId('room').scrollIntoView({ block: 'start' })
+}
+byId('leave-game').onclick = () => {
+  if (!state?.launch || !connected || pending) return
+  const launchId = state.launch.id
+  const note = state.round.finished ? 'Результат сохранится.' : 'Партия остановится без начисления очков.'
+  const series = state.series ? ' Серия завершится.' : ''
+  if (confirm('Вернуть обоих игроков в лобби? ' + note + series + ' Ники и голосовой канал сохранятся.')) {
+    sendCommand({ type: 'leaveGame', launchId })
+  }
+}
 for (const back of document.querySelectorAll('[data-lobby]')) {
   back.onclick = () => byId('room').scrollIntoView({ block: 'start' })
 }
@@ -142,7 +157,7 @@ for (const link of document.querySelectorAll('a[target="_blank"]')) {
 }
 
 function connect() {
-  const connection = new EventSource(roomPath(session, 'events') + '&frames=1')
+  const connection = roomEvents(roomPath(session, 'events') + '&frames=1')
   connection.addEventListener('frame', event => {
     if (connection !== stream || !connected || !state?.round?.sport) return
     const frame = JSON.parse(event.data)
@@ -177,6 +192,7 @@ function connect() {
     if (!connected && state) rejoined = true
     connected = true
     byId('pause').disabled = false
+    if (state?.launch && !snapshot.launch) byId('lobby-search').value = ''
     state = snapshot
     music.sync(state)
     voice.sync(state.members, session.memberId)

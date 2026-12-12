@@ -91,3 +91,35 @@ export function setConnection(label = '', live = false) {
   node.classList.toggle('live', live)
   node.hidden = !label
 }
+
+export function roomEvents(path) {
+  if (location.protocol !== 'https:' || !document.querySelector('meta[name="pilot"]')) {
+    return new EventSource(path)
+  }
+  const events = new EventTarget()
+  let socket, retry, closed = false, attempts = 0
+  events.close = () => {
+    closed = true
+    clearTimeout(retry)
+    socket.close()
+  }
+  function open() {
+    socket = new WebSocket('wss://' + location.host + path)
+    socket.onmessage = ({ data }) => {
+      attempts = 0
+      const match = data.match(/^(?:event: (\w+)\n)?data: (.+)\n\n$/)
+      if (!match || closed) return
+      const event = new MessageEvent(match[1] || 'message', { data: match[2] })
+      if (match[1]) events.dispatchEvent(event)
+      else events.onmessage?.(event)
+    }
+    socket.onclose = () => {
+      if (closed) return
+      if (++attempts >= 5) events.readyState = EventSource.CLOSED
+      else retry = setTimeout(open, 500 * attempts)
+      events.onerror?.()
+    }
+  }
+  open()
+  return events
+}

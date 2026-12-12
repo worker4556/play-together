@@ -234,12 +234,6 @@ function connect(room, member, res, frames) {
   member.voice = null
   member.stream = stream
   previous?.res.end('event: replaced\ndata: {}\n\n')
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'X-Accel-Buffering': 'no',
-    'Connection': 'keep-alive',
-  })
-  res.write('retry: 500\n\n')
   res.on('close', () => disconnect(room, member, stream))
   if (previous) {
     broadcast(room)
@@ -375,6 +369,21 @@ function apply(room, member, data) {
     if (room.chat.length > 50) room.chat.shift()
     broadcast(room)
     return
+  }
+  if (data.type === 'leaveGame') {
+    if (!room.launch || data.launchId !== room.launch.id) {
+      throw new RequestError(409, 'Эта партия уже закрыта.')
+    }
+    clearTimeout(room.roundTimer)
+    if (!room.round.finished) leaderboard.cancel(room)
+    room.launch = room.round = room.series = room.match = null
+    room.deck = room.picks = room.gameId = null
+    room.votes.clear()
+    room.chooser = 'host'
+    room.sideChoice = room.symbolChoice = 'random'
+    room.selection++
+    for (const player of room.members.values()) player.ready = false
+    return event(room, 'leaveGame', member)
   }
   if (data.launchId && room.round && !room.round.finished &&
       [...room.members.values()].some(player => !player.stream)) return { accepted: false }
@@ -707,7 +716,11 @@ const server = createServer(async (req, res) => {
       }
       const member = room.members.get(url.searchParams.get('token'))
       if (!member) throw new RequestError(403, 'Гостевой доступ к комнате недействителен.')
-      if (action === 'events' && method === 'GET') return connect(room, member, res, url.searchParams.get('frames') === '1')
+      if (action === 'events' && method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' })
+        res.write('retry: 500\n\n')
+        return connect(room, member, res, url.searchParams.get('frames') === '1')
+      }
       if (action === 'pulse' && method === 'POST') {
         if (!member.stream) throw new RequestError(409, 'Подключитесь снова.')
         member.stream.lastPulse = performance.now()
@@ -734,7 +747,10 @@ const server = createServer(async (req, res) => {
     }
     if ((method === 'GET' || method === 'HEAD') && assets.has(path)) {
       const entry = assets.get(path)
-      const data = assetBody(entry)
+      const body = assetBody(entry)
+      const data = pilotCookie && path === '/'
+        ? Buffer.from(body.toString().replace('<head>', '<head><meta name="pilot" content="https">'))
+        : body
       const type = entry.mime.startsWith('text/') || entry.mime.includes('javascript') || entry.mime.includes('json')
         ? entry.mime + '; charset=utf-8'
         : entry.mime
@@ -755,6 +771,37 @@ const server = createServer(async (req, res) => {
 })
 
 const port = Number(process.env.PORT ?? 4178)
+// HTTPS tunnels can buffer SSE. Carry the same one-way events over WebSocket.
+if (pilotCookie) {
+  const { WebSocketServer } = await import('ws')
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 })
+  server.on('upgrade', (req, socket, head) => {
+    const deny = () => socket.destroy()
+    if (req.headers.origin !== 'https://' + req.headers.host ||
+        !req.headers.cookie?.split(';').some(value => value.trim() === pilotCookie)) return deny()
+    const url = new URL(req.url, 'http://localhost')
+    const match = url.pathname.match(/^\/api\/rooms\/([a-f0-9-]{36})\/(events|watch)$/)
+    const room = match && rooms.get(match[1])
+    if (!room) return deny()
+    const watching = match[2] === 'watch'
+    const member = room.members.get(url.searchParams.get('token'))
+    if (watching ? url.searchParams.get('key') !== room.watchKey || room.watchers.size >= 8 : !member) return deny()
+    sockets.handleUpgrade(req, socket, head, ws => {
+      ws.on('error', () => ws.terminate())
+      const output = {
+        on: (name, fn) => ws.on(name, fn),
+        get writableNeedDrain() { return ws.bufferedAmount > 65536 },
+        write(payload) { if (ws.readyState === ws.OPEN) ws.send(payload) },
+        end(payload) { if (payload) this.write(payload); ws.close() },
+      }
+      if (!watching) return connect(room, member, output, true)
+      room.watchers.add(output)
+      ws.on('close', () => { room.watchers.delete(output); broadcast(room) })
+      broadcast(room)
+    })
+  })
+}
+
 const host = process.env.HOST || '127.0.0.1'
 server.listen(port, host, () => {
   const address = host.includes(':') ? '[' + host + ']' : host

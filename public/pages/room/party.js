@@ -1,5 +1,5 @@
 import { gameCoverIcon } from '/shared/ui/game-icons.js'
-import { byId, shareOrigin } from '/shared/api/index.js'
+import { byId, shareOrigin, roomEvents } from '/shared/api/index.js'
 import { showArcade } from '/widgets/arcade/index.js'
 
 const labels = {
@@ -152,7 +152,7 @@ export function spectate(games, key) {
   byId('arcade-board').inert = true
   launch.querySelector('.room-chat').hidden = true
   byId('launch-label').textContent = 'Режим зрителя'
-  const stream = new EventSource('/api/rooms/' + encodeURIComponent(room) + '/watch?key=' + encodeURIComponent(token))
+  const stream = roomEvents('/api/rooms/' + encodeURIComponent(room) + '/watch?key=' + encodeURIComponent(token))
   stream.onerror = () => {
     byId('launch-title').textContent = stream.readyState === EventSource.CLOSED ? 'Просмотр недоступен' : 'Восстанавливаем связь…'
   }

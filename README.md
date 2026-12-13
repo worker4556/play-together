@@ -14,7 +14,7 @@
 
 **Перед открытием онлайн-демо команда запускает сервер и туннель на своём компьютере.** Ссылка работает, пока компьютер включён и подключён к интернету. Для самостоятельной проверки сначала [запустите проект через Docker](#start) на своём ПК, затем откройте локальное лобби.
 
-[Открыть онлайн-демо](https://igraem-4556.fxtun.ru/team/-kuWl3Dk_KMkCTrZxN7u8EhOSCUmzSJgEgAMoqzq8a8) · [Актуальный README](https://github.com/worker4556/play-together/blob/jury-final-v1/README.md) · [Сценарий защиты на 5 минут](https://github.com/worker4556/play-together/blob/jury-final-v1/PITCH.md)
+[Открыть онлайн-демо](https://igraem-4556.fxtun.ru/team/-kuWl3Dk_KMkCTrZxN7u8EhOSCUmzSJgEgAMoqzq8a8) · [Актуальный README](https://github.com/worker4556/play-together/blob/jury-final-v1/README.md) · [Сценарий защиты на двоих](https://github.com/worker4556/play-together/blob/feature/room-voice/PITCH.md)
 
 ## Что есть в игре
 

@@ -45,7 +45,10 @@ let chatPending = false
 let lastChatId
 
 const music = setupMusic(data => post(roomPath(session, 'command'), { ...data, id: commandId() }))
-const voice = setupVoice(data => post(roomPath(session, 'command'), { ...data, id: commandId() }))
+const voice = setupVoice(
+  data => post(roomPath(session, 'command'), { ...data, id: commandId() }),
+  call => roomPath(session, 'voice-relay') + '&call=' + encodeURIComponent(call),
+)
 
 function renderChat() {
   const panel = byId('room-chat')

@@ -17,6 +17,8 @@ const assets = new Map([
   ['/pages/room/music.js', ['text/javascript', 'public/pages/room/music.js']],
   ['/leaderboard', ['text/html', 'public/pages/leaderboard/index.html']],
   ['/pages/leaderboard/index.js', ['text/javascript', 'public/pages/leaderboard/index.js']],
+  ['/pages/room/voice-relay.js', ['text/javascript', 'public/pages/room/voice-relay.js']],
+  ['/pages/room/voice-capture.js', ['text/javascript', 'public/pages/room/voice-capture.js']],
   ['/pages/room/voice.js', ['text/javascript', 'public/pages/room/voice.js']],
   ['/pages/room/party.js', ['text/javascript', 'public/pages/room/party.js']],
   // FSD frontend
@@ -222,6 +224,7 @@ function disconnect(room, member, stream) {
     updateBoard(room, now)
     if (pauseRound(room.round, now)) clearTimeout(room.roundTimer)
   }
+  member.voiceRelay?.ws.close()
   member.voice = null
   room.votes.clear()
   member.stream = null
@@ -234,6 +237,7 @@ function disconnect(room, member, stream) {
 function connect(room, member, res, frames) {
   const previous = member.stream
   const stream = { res, frames, lastPulse: performance.now() }
+  member.voiceRelay?.ws.close()
   member.voice = null
   member.stream = stream
   previous?.res.end('event: replaced\ndata: {}\n\n')
@@ -263,6 +267,7 @@ function leaveLobby(room, member) {
   if (room.launch) throw new RequestError(409, 'Сначала выйдите из игры.')
   const stream = member.stream
   member.stream = null
+  member.voiceRelay?.ws.close()
   room.members.delete(member.token)
   room.guestEntry = null
   stream?.res.end('event: left\ndata: {}\n\n')
@@ -369,6 +374,7 @@ function apply(room, member, data) {
   }
   if (data.type === 'voice') {
     if (data.call !== null && !validId(data.call)) throw new RequestError(400, 'Ошибка канала.')
+    if (member.voice !== data.call) member.voiceRelay?.ws.close()
     member.voice = data.call
     broadcast(room)
     return
@@ -807,35 +813,83 @@ const server = createServer(async (req, res) => {
 })
 
 const port = Number(process.env.PORT ?? 4178)
-// HTTPS tunnels can buffer SSE. Carry the same one-way events over WebSocket.
-if (pilotCookie) {
-  const { WebSocketServer } = await import('ws')
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 })
-  server.on('upgrade', (req, socket, head) => {
-    const deny = () => socket.destroy()
-    if (req.headers.origin !== 'https://' + req.headers.host ||
-        !req.headers.cookie?.split(';').some(value => value.trim() === pilotCookie)) return deny()
-    const url = new URL(req.url, 'http://localhost')
-    const match = url.pathname.match(/^\/api\/rooms\/([a-f0-9-]{36})\/(events|watch)$/)
-    const room = match && rooms.get(match[1])
-    if (!room) return deny()
-    const watching = match[2] === 'watch'
-    const member = room.members.get(url.searchParams.get('token'))
-    if (watching ? url.searchParams.get('key') !== room.watchKey || room.watchers.size >= 8 : !member) return deny()
-    sockets.handleUpgrade(req, socket, head, ws => {
-      ws.on('error', () => ws.terminate())
-      const output = {
-        on: (name, fn) => ws.on(name, fn),
-        get writableNeedDrain() { return ws.bufferedAmount > 65536 },
-        write(payload) { if (ws.readyState === ws.OPEN) ws.send(payload) },
-        end(payload) { if (payload) this.write(payload); ws.close() },
-      }
-      if (!watching) return connect(room, member, output, true)
-      room.watchers.add(output)
-      ws.on('close', () => { room.watchers.delete(output); broadcast(room) })
-      broadcast(room)
-    })
+const { WebSocketServer } = await import('ws')
+// Voice fallback uses the same room permissions and origin as the game.
+const sockets = new WebSocketServer({ noServer: true, maxPayload: 1280 })
+server.on('upgrade', (req, socket, head) => {
+  const deny = () => socket.destroy()
+  const origin = req.headers.origin
+  const loopback = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(req.headers.host)
+  if (origin !== 'https://' + req.headers.host &&
+      (pilotCookie || !loopback || origin !== 'http://' + req.headers.host)) return deny()
+  if (pilotCookie && !req.headers.cookie?.split(';').some(value => value.trim() === pilotCookie)) return deny()
+
+  const url = new URL(req.url, 'http://localhost')
+  const match = url.pathname.match(/^\/api\/rooms\/([a-f0-9-]{36})\/(events|watch|voice-relay)$/)
+  const room = match && rooms.get(match[1])
+  if (!room) return deny()
+  const member = room.members.get(url.searchParams.get('token'))
+  if (match[2] === 'voice-relay') {
+    const call = url.searchParams.get('call')
+    if (!member?.stream || !member.voice || member.voice !== call) return deny()
+    return sockets.handleUpgrade(req, socket, head, ws => bindVoiceRelay(room, member, call, ws))
+  }
+  if (!pilotCookie) return deny()
+  const watching = match[2] === 'watch'
+  if (watching ? url.searchParams.get('key') !== room.watchKey || room.watchers.size >= 8 : !member) return deny()
+  sockets.handleUpgrade(req, socket, head, ws => {
+    ws.on('error', () => ws.terminate())
+    const output = {
+      on: (name, fn) => ws.on(name, fn),
+      get writableNeedDrain() { return ws.bufferedAmount > 65536 },
+      write(payload) { if (ws.readyState === ws.OPEN) ws.send(payload) },
+      end(payload) { if (payload) this.write(payload); ws.close() },
+    }
+    if (!watching) return connect(room, member, output, true)
+    room.watchers.add(output)
+    ws.on('close', () => { room.watchers.delete(output); broadcast(room) })
+    broadcast(room)
   })
+})
+
+function bindVoiceRelay(room, member, call, ws) {
+  member.voiceRelay?.ws.close()
+  const relay = member.voiceRelay = { ws, requested: false, active: false }
+  const partner = () => [...room.members.values()].find(player => player !== member)?.voiceRelay
+  function notifyPair() {
+    const other = partner()
+    if (other?.ws.readyState !== ws.OPEN || !(relay.requested || other.requested)) return
+    for (const item of [relay, other]) {
+      if (!item.active) item.ws.send('active')
+      item.active = true
+    }
+  }
+  ws.on('error', () => ws.terminate())
+  ws.on('close', () => {
+    if (member.voiceRelay === relay) member.voiceRelay = null
+  })
+  let credits = 12
+  let lastPacket = performance.now()
+  ws.on('message', (data, binary) => {
+    if (member.voiceRelay !== relay || member.voice !== call || !member.stream) return ws.close()
+    if (!binary) {
+      if (data.toString() === 'activate' && !relay.requested) {
+        relay.requested = true
+        notifyPair()
+      }
+      return
+    }
+    const other = partner()
+    if (!relay.active || data.length !== 1280 || !other?.active ||
+        other.ws.readyState !== ws.OPEN || other.ws.bufferedAmount > 8192) return
+    const now = performance.now()
+    credits = Math.min(12, credits + (now - lastPacket) * .032)
+    lastPacket = now
+    if (credits < 1) return
+    credits--
+    other.ws.send(data, { binary: true })
+  })
+  notifyPair()
 }
 
 const host = process.env.HOST || '127.0.0.1'

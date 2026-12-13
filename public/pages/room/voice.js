@@ -1,6 +1,7 @@
 import { byId, commandId } from '/shared/api/index.js'
+import { openVoiceRelay } from './voice-relay.js'
 
-export function setupVoice(send) {
+export function setupVoice(send, relayPath) {
   const join = byId('voice-join')
   const mode = byId('voice-mode')
   const talk = byId('voice-talk')
@@ -10,6 +11,9 @@ export function setupVoice(send) {
   const toast = byId('signal-toast')
   const buttons = [...document.querySelectorAll('[data-ping]')]
   let connection, mic, call, peer, remoteCall, timer, toastTimer
+  let context, relay, relayTimer
+  let usingRelay = false
+  let relayUnavailable = false
   let host = false
   let message = ''
   let online = false
@@ -39,7 +43,8 @@ export function setupVoice(send) {
     talk.setAttribute('aria-pressed', String(live))
     talk.textContent = mode.value === 'hold' ? 'Удерживать для речи' :
       live ? 'Выключить микрофон' : 'Включить микрофон'
-    const channel = peer?.connectionState === 'connected' ? 'На связи' :
+    const channel = usingRelay ? 'На связи через сервер' :
+      peer?.connectionState === 'connected' ? 'На связи' :
       peer ? 'Соединяемся…' : 'Ждём друга'
     status.textContent = message || (mic ? channel + (live ? ' · Микрофон включён' : ' · Без звука') :
       remoteCall ? 'Друг в голосовом канале' : 'Микрофон выключен')
@@ -51,7 +56,7 @@ export function setupVoice(send) {
     render()
   }
 
-  function closePeer() {
+  function closeDirect() {
     clearTimeout(timer)
     const previous = peer
     peer = null
@@ -60,12 +65,22 @@ export function setupVoice(send) {
     play.hidden = true
   }
 
+  function closePeer() {
+    closeDirect()
+    clearTimeout(relayTimer)
+    relay?.close()
+    relay = null
+    usingRelay = relayUnavailable = false
+  }
+
   function leave(reason = '') {
     if (online && mic) send({ type: 'voice', call: null }).catch(() => {})
     call = null
     closePeer()
     mic?.stop()
     mic = null
+    context?.close().catch(() => {})
+    context = null
     message = reason
     render()
   }
@@ -82,8 +97,17 @@ export function setupVoice(send) {
     if (pc === peer) await send({ type: 'signal', from: call, to: remoteCall, sdp: pc.localDescription.sdp })
   }
 
+  function requestRelay() {
+    if (usingRelay || relayTimer) return
+    if (!relay || relayUnavailable) return leave('Нет голосовой связи. Войдите в канал снова.')
+    message = 'Пробуем подключить голос через сервер…'
+    render()
+    relay.activate()
+    relayTimer = setTimeout(() => leave('Нет голосовой связи. Войдите в канал снова.'), 7000)
+  }
+
   function failed(pc) {
-    if (pc === peer) leave('Нет голосовой связи. Войдите в канал снова.')
+    if (pc === peer) requestRelay()
   }
 
   async function listen() {
@@ -93,15 +117,54 @@ export function setupVoice(send) {
       play.hidden = true
     } catch { if (source && source === audio.srcObject) play.hidden = false }
   }
-  play.onclick = listen
+  play.onclick = () => {
+    if (!usingRelay) return listen()
+    context.resume().then(() => { play.hidden = context.state === 'running' }).catch(() => {})
+  }
 
   async function pair() {
+    if (context?.audioWorklet) {
+      const currentCall = call
+      const currentPeer = remoteCall
+      const isCurrent = () => call === currentCall && remoteCall === currentPeer
+      relay = openVoiceRelay(relayPath(call), context, mic, {
+        onActive() {
+          if (!isCurrent()) return
+          clearTimeout(relayTimer)
+          relayTimer = null
+          closeDirect()
+          usingRelay = true
+          message = 'Подключаем звук…'
+          render()
+        },
+        onMediaReady(running) {
+          if (!isCurrent()) return
+          message = ''
+          play.hidden = running
+          render()
+        },
+        onFailure() {
+          if (!isCurrent()) return
+          if (usingRelay || relayTimer) leave('Нет голосовой связи. Войдите в канал снова.')
+          else relayUnavailable = true
+        },
+      })
+    }
     const pc = peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] })
-    timer = setTimeout(() => failed(pc), 20000)
+    timer = setTimeout(() => failed(pc), 10000)
     pc.onconnectionstatechange = () => {
       if (pc !== peer) return
       if (pc.connectionState === 'failed') return failed(pc)
-      if (pc.connectionState === 'connected') clearTimeout(timer)
+      if (pc.connectionState === 'connected') {
+        clearTimeout(timer)
+        clearTimeout(relayTimer)
+        relayTimer = null
+        message = ''
+      }
+      if (pc.connectionState === 'disconnected') {
+        clearTimeout(timer)
+        timer = setTimeout(() => failed(pc), 4000)
+      }
       render()
     }
     pc.ontrack = event => {
@@ -135,6 +198,13 @@ export function setupVoice(send) {
     message = 'Разрешите доступ к микрофону'
     render()
     try {
+      const Audio = window.AudioContext || window.webkitAudioContext
+      if (Audio) {
+        try {
+          context = new Audio()
+          context.resume().catch(() => {})
+        } catch { context = null }
+      }
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
       const [track] = stream.getAudioTracks()
       if (id !== call) return track.stop()
@@ -202,7 +272,7 @@ export function setupVoice(send) {
         remoteCall = other?.voice
         if (mic && !remoteCall) enable(false)
       }
-      if (mic && me.voice === call && remoteCall && !peer) {
+      if (mic && me.voice === call && remoteCall && !peer && !usingRelay) {
         if (mode.value === 'open' && !mic.enabled) mode.value = 'toggle'
         pair().catch(() => { if (call === me.voice) failed(peer) })
       }

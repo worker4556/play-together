@@ -12,7 +12,7 @@
 
 **Для жюри.** Актуальная сборка находится в ветке `feature/room-voice`. В её README есть локальный запуск, проверка обрыва связи и замеры. Инструкция рассчитана на один компьютер с Docker и два окна браузера.
 
-[Актуальный README](https://github.com/worker4556/play-together/blob/feature/room-voice/README.md) · [Сценарий защиты на 5 минут](https://github.com/worker4556/play-together/blob/feature/room-voice/PITCH.md)
+[Открыть онлайн-демо](https://igraem-4556.fxtun.ru/team/-kuWl3Dk_KMkCTrZxN7u8EhOSCUmzSJgEgAMoqzq8a8) · [Актуальный README](https://github.com/worker4556/play-together/blob/feature/room-voice/README.md) · [Сценарий защиты на 5 минут](https://github.com/worker4556/play-together/blob/feature/room-voice/PITCH.md)
 
 <a id="start"></a>
 

@@ -10,7 +10,9 @@
   <a href="GUIDE.md"><img src="docs/readme/guide.svg" height="44" alt="Документация"></a>
 </p>
 
-[Задание Яндекса](https://docs.google.com/document/d/13iDa2y9Vwxq3gmuewOG2rr2vae7R2iO3k_rs2kqn7is/edit?tab=t.0) · [Полная версия на GitHub](https://github.com/worker4556/play-together/tree/feature/room-voice) · [Речь и демо на 4 минуты 10 секунд](PITCH.md)
+**Для жюри.** Актуальная сборка находится в ветке `feature/room-voice`. В её README есть локальный запуск, проверка обрыва связи и замеры. Инструкция рассчитана на один компьютер с Docker и два окна браузера.
+
+[Актуальный README](https://github.com/worker4556/play-together/blob/feature/room-voice/README.md) · [Сценарий защиты на 5 минут](https://github.com/worker4556/play-together/blob/feature/room-voice/PITCH.md)
 
 <a id="start"></a>
 

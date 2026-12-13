@@ -152,6 +152,12 @@ test('два игрока проходят три игры, восстанавл
   const send = (client, type, data = {}) => post(endpoint(client, 'command'), { id: randomUUID(), type, ...data })
   const bothConnected = s => s.members.length === 2 && s.members.every(m => m.connected)
   await hostEvents.until(bothConnected)
+  assert.equal((await send(guest, 'chat', { text: 'Привет из лобби!', name: 'Подмена' })).status, 200)
+  const lobbyChat = await hostEvents.until(s => s.chat.length === 1)
+  assert.equal(lobbyChat.launch, null)
+  const guestName = lobbyChat.members.find(member => member.role === 'guest').name
+  assert.ok(guestName && guestName !== 'Подмена')
+  assert.equal(lobbyChat.chat[0].name, guestName)
   const playMusic = { track: 'neon', playing: true, revision: 0 }
   assert.equal((await send(guest, 'music', playMusic)).status, 403)
   assert.equal((await send(host, 'music', playMusic)).status, 200)
@@ -202,12 +208,13 @@ test('два игрока проходят три игры, восстанавл
   assert.equal((await send(host, 'chat', { text: '   ' })).status, 400)
   assert.equal((await send(host, 'chat', { text: ' Удачи! ' })).status, 200)
   const [hostChat, guestChat] = await Promise.all([
-    hostEvents.until(s => s.chat.length === 1),
-    restored.until(s => s.chat.length === 1),
+    hostEvents.until(s => s.chat.length === 2),
+    restored.until(s => s.chat.length === 2),
   ])
   assert.deepEqual(hostChat.chat, guestChat.chat)
-  assert.equal(guestChat.chat[0].text, 'Удачи!')
-  assert.equal(guestChat.chat[0].role, 'host')
+  assert.equal(guestChat.chat[0].text, 'Привет из лобби!')
+  assert.equal(guestChat.chat[1].text, 'Удачи!')
+  assert.equal(guestChat.chat[1].role, 'host')
   assert.equal(hostStart.log.filter(entry => entry.name === 'start').length, 1)
   assert.equal((await send(host, 'start')).status, 409)
   const firstVote = { launchId: hostStart.launch.id, vote: 'easy' }

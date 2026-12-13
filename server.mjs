@@ -395,13 +395,12 @@ function apply(room, member, data) {
     return
   }
   if (data.type === 'chat') {
-    if (!room.launch) throw new RequestError(409, 'Чат доступен после начала игры.')
     const text = typeof data.text === 'string' ? data.text.trim() : ''
     if (!text || text.length > 300) throw new RequestError(400, 'Введите сообщение от 1 до 300 символов.')
     const now = Date.now()
     if (now - (member.lastChatAt ?? 0) < 750) throw new RequestError(429, 'Подождите немного перед отправкой.')
     member.lastChatAt = now
-    room.chat.push({ id: randomUUID(), role: member.role, text, at: now })
+    room.chat.push({ id: randomUUID(), role: member.role, name: member.profile.name, text, at: now })
     if (room.chat.length > 50) room.chat.shift()
     broadcast(room)
     return

@@ -1144,6 +1144,9 @@ body.crm .site-header {
   .primary, .secondary, .game, .header-cta { transition: none; }
 }
 .room-chat { margin-block: 1rem; }
+#lobby-chat .room-chat { border-top: 1px solid #bbd9ff33; padding-top: 1rem; }
+#room-chat-title { font-size: 1.125rem; margin: 0 0 .65rem; }
+.room-chat-log strong { color: #b6dfff; }
 .room-chat-log { max-height: 12rem; overflow-y: auto; overflow-wrap: anywhere; }
 .room-chat-log p { margin: .4rem 0; white-space: pre-wrap; }
 .room-chat-form { display: flex; flex-wrap: wrap; gap: .5rem; }

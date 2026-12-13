@@ -47,6 +47,9 @@ const music = setupMusic(data => post(roomPath(session, 'command'), { ...data, i
 const voice = setupVoice(data => post(roomPath(session, 'command'), { ...data, id: commandId() }))
 
 function renderChat() {
+  const panel = byId('room-chat')
+  const target = byId(state?.launch ? 'match-chat' : 'lobby-chat')
+  if (panel.parentElement !== target) target.append(panel)
   const messages = state?.chat || []
   const log = byId('room-chat-log')
   const last = messages.at(-1)?.id
@@ -55,30 +58,30 @@ function renderChat() {
     log.replaceChildren(...messages.map(message => {
       const line = document.createElement('p')
       const author = document.createElement('strong')
-      const own = state.members.find(member => member.id === session.memberId)?.role === message.role
-      author.textContent = state.members.find(m => m.role === message.role)?.name || (own ? 'Вы' : 'Друг')
+      author.textContent = message.name || state.members.find(m => m.role === message.role)?.name || 'Игрок'
       line.append(author, ' · ', message.text)
       return line
     }))
     log.scrollTop = log.scrollHeight
   }
-  byId('room-chat-send').disabled = !connected || !state?.launch || chatPending
+  byId('room-chat-send').disabled = !connected || !state || chatPending
 }
 
 byId('room-chat-form').onsubmit = async event => {
   event.preventDefault()
   const input = byId('room-chat-input')
   const draft = input.value
-  if (!draft.trim() || !connected || !state?.launch || chatPending) return
+  if (!draft.trim() || !connected || !state || chatPending) return
   const status = byId('room-chat-status')
+  const roomSession = session
   chatPending = true
   status.textContent = ''
   renderChat()
   try {
     await post(roomPath(session, 'command'), { id: commandId(), type: 'chat', text: draft })
-    if (input.value === draft) input.value = ''
+    if (session === roomSession && input.value === draft) input.value = ''
   } catch (error) {
-    status.textContent = error.message || 'Не удалось отправить сообщение.'
+    if (session === roomSession) status.textContent = error.message || 'Не удалось отправить сообщение.'
   } finally {
     chatPending = false
     renderChat()
@@ -145,6 +148,9 @@ function finishLeaving() {
   state = undefined
   stream = undefined
   connected = paused = rejoined = false
+  byId('room-chat-input').value = ''
+  byId('room-chat-status').textContent = ''
+  renderChat()
   lastStart = recoveringAt = undefined
   inviteRoom = null
   history.replaceState({ leftLobby: true }, '', '/')

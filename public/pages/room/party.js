@@ -150,7 +150,6 @@ export function spectate(games, key) {
   back.textContent = '← На главную'
   back.onclick = () => location.assign('/')
   byId('arcade-board').inert = true
-  launch.querySelector('.room-chat').hidden = true
   byId('launch-label').textContent = 'Режим зрителя'
   const stream = roomEvents('/api/rooms/' + encodeURIComponent(room) + '/watch?key=' + encodeURIComponent(token))
   stream.onerror = () => {

@@ -28,7 +28,8 @@ byId('search-icon')?.append(iconSearch(20))
 let inviteRoom = new URL(location.href).searchParams.get('room')
 const profileKey = 'play-together:leaderboard-profile'
 const nameKey = 'play-together:leaderboard-name'
-byId('leaderboard-name').value = localStorage.getItem(nameKey) || ''
+const nicknameInput = byId('leaderboard-name')
+if (!nicknameInput.value) nicknameInput.value = localStorage.getItem(nameKey) || ''
 let session = loadSession(inviteRoom)
 let games = []
 let state

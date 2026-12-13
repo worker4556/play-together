@@ -25,7 +25,7 @@ import { iconSearch } from '/shared/ui/icons.js'
 
 byId('search-icon')?.append(iconSearch(20))
 
-const inviteRoom = new URL(location.href).searchParams.get('room')
+let inviteRoom = new URL(location.href).searchParams.get('room')
 const profileKey = 'play-together:leaderboard-profile'
 const nameKey = 'play-together:leaderboard-name'
 byId('leaderboard-name').value = localStorage.getItem(nameKey) || ''
@@ -142,7 +142,30 @@ function finishLeaving() {
   sessionStorage.removeItem(startKey(roomId))
   if (sessionStorage.getItem('last-room') === roomId) sessionStorage.removeItem('last-room')
   session = null
-  location.replace('/')
+  state = undefined
+  stream = undefined
+  connected = paused = rejoined = false
+  lastStart = recoveringAt = undefined
+  inviteRoom = null
+  history.replaceState({ leftLobby: true }, '', '/')
+  showLobbyExit()
+  byId('enter').focus()
+}
+
+function showLobbyExit() {
+  byId('room').hidden = true
+  byId('entry').hidden = false
+  byId('last-room').hidden = true
+  byId('entry-title').textContent = 'Вы вышли из лобби'
+  byId('entry-text').textContent = 'Можно создать новую комнату с прежним ником.'
+  byId('leaderboard-name').hidden = true
+  document.querySelector('label[for="leaderboard-name"]').hidden = true
+  byId('enter').textContent = 'Создать комнату'
+  byId('enter').disabled = false
+  byId('invite-fallback').hidden = true
+  byId('diagnostics').open = false
+  setNotice()
+  syncHeader(false)
 }
 
 byId('leave-lobby').onclick = async () => {
@@ -443,6 +466,8 @@ try {
     spectate(games, location.hash.slice(7))
   } else if (session) {
     showRoom()
+  } else if (history.state?.leftLobby && !inviteRoom) {
+    showLobbyExit()
   } else {
     syncHeader(false)
     const last = sessionStorage.getItem('last-room')
@@ -458,7 +483,7 @@ try {
     byId('enter').disabled = false
   }
   const intro = byId('splash')
-  if (session || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (session || history.state?.leftLobby || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     intro.hidden = true
   } else {
     const wait = Math.max(0, 1350 - (performance.now() - introStart))

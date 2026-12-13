@@ -2,7 +2,9 @@
   <img src="docs/readme/hero.jpg" width="100%" alt="Играем вместе · Яндекс Игры · Трек 1 «Социальные механики»">
 </p>
 
-**Пригласите друга по ссылке и меняйте игры в одной комнате.** Начните с «Импульса», передайте выбор другу и сыграйте в аэрохоккей. Если связь прервётся, вы сможете продолжить ту же партию.
+**«Играем вместе»** — браузерная комната для двух друзей в треке «Социальные механики». По одному приглашению можно сыграть в любую из 23 игр, общаться в текстовом и голосовом чате и продолжить тот же матч после обрыва связи. В комнате есть общая музыка, быстрые реакции и аналитика.
+
+[Финальная сборка для жюри `jury-final-v1`](https://github.com/worker4556/play-together/tree/jury-final-v1)
 
 <p>
   <a href="#start"><img src="docs/readme/start.svg" height="44" alt="Быстрый запуск"></a>
@@ -42,7 +44,7 @@
 Нужны Git, Docker с Compose и два окна Chrome или Яндекс Браузера. Для второго игрока откройте инкогнито.
 
 ```sh
-git clone --branch feature/room-voice https://github.com/worker4556/play-together.git
+git clone --branch jury-final-v1 https://github.com/worker4556/play-together.git
 cd play-together
 docker compose up --build -d --wait
 ```
@@ -53,7 +55,7 @@ docker compose up --build -d --wait
 
 - Для игры на двух устройствах в одной сети есть [запуск по Wi-Fi](GUIDE.md#игра-по-wi-fi).
 - Для голоса на телефоне нужен [запуск через HTTPS](GUIDE.md#командный-пилот-по-https).
-- Для запуска без Git [скачайте ZIP полной сборки](https://github.com/worker4556/play-together/archive/refs/heads/feature/room-voice.zip), распакуйте и выполните `docker compose up --build -d --wait` в папке проекта.
+- Для запуска без Git [скачайте ZIP полной сборки](https://github.com/worker4556/play-together/archive/refs/tags/jury-final-v1.zip), распакуйте и выполните `docker compose up --build -d --wait` в папке проекта.
 
 <a id="check"></a>
 

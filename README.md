@@ -10,17 +10,17 @@
   <a href="GUIDE.md"><img src="docs/readme/guide.svg" height="44" alt="Документация"></a>
 </p>
 
-**Для жюри.** Актуальная сборка находится в ветке `feature/room-voice`. В её README есть локальный запуск, проверка обрыва связи и замеры. Инструкция рассчитана на один компьютер с Docker и два окна браузера.
+**Для жюри.** Финальная сборка зафиксирована тегом [`jury-final-v1`](https://github.com/worker4556/play-together/tree/jury-final-v1). В её README есть локальный запуск, проверка обрыва связи и замеры. Инструкция рассчитана на один компьютер с Docker и два окна браузера.
 
 **Перед открытием онлайн-демо команда запускает сервер и туннель на своём компьютере.** Ссылка работает, пока компьютер включён и подключён к интернету. Для самостоятельной проверки сначала [запустите проект через Docker](#start) на своём ПК, затем откройте локальное лобби.
 
-[Открыть онлайн-демо](https://igraem-4556.fxtun.ru/team/-kuWl3Dk_KMkCTrZxN7u8EhOSCUmzSJgEgAMoqzq8a8) · [Актуальный README](https://github.com/worker4556/play-together/blob/feature/room-voice/README.md) · [Сценарий защиты на 5 минут](https://github.com/worker4556/play-together/blob/feature/room-voice/PITCH.md)
+[Открыть онлайн-демо](https://igraem-4556.fxtun.ru/team/-kuWl3Dk_KMkCTrZxN7u8EhOSCUmzSJgEgAMoqzq8a8) · [Актуальный README](https://github.com/worker4556/play-together/blob/jury-final-v1/README.md) · [Сценарий защиты на 5 минут](https://github.com/worker4556/play-together/blob/jury-final-v1/PITCH.md)
 
 ## Что есть в игре
 
 Комната на двоих, 23 игры, выбор свайпами, серия из пяти матчей, текстовый чат с никами в лобби и во время игры, голосовой чат, общая музыка с личной громкостью и быстрые реакции. В журнале можно имитировать обрыв и проверить возврат в тот же матч. Полная сборка Docker включает каталог, аналитику и рейтинг.
 
-[Все возможности и где их найти](https://github.com/worker4556/play-together/blob/feature/room-voice/README.md#что-можно-попробовать)
+[Все возможности и где их найти](https://github.com/worker4556/play-together/blob/jury-final-v1/README.md#что-можно-попробовать)
 
 <a id="start"></a>
 
@@ -29,14 +29,14 @@
 Нужны Git, Docker с Compose и два окна Chrome или Яндекс Браузера. Для второго игрока откройте инкогнито.
 
 ```sh
-git clone --branch feature/room-voice https://github.com/worker4556/play-together.git
+git clone --branch jury-final-v1 https://github.com/worker4556/play-together.git
 cd play-together
 docker compose up --build -d --wait
 ```
 
 **[Открыть лобби](http://127.0.0.1:4178/)** · [Аналитика](http://127.0.0.1:4178/analytics) · [Рейтинг](http://127.0.0.1:4178/leaderboard)
 
-Ссылки работают после запуска. В `main` доступны основной сценарий и 23 игры. Команда выше скачивает полную сборку со всеми режимами. Без Git [скачайте ZIP](https://github.com/worker4556/play-together/archive/refs/heads/feature/room-voice.zip), распакуйте и выполните последнюю команду в папке проекта.
+Ссылки работают после запуска. В `main` доступны основной сценарий и 23 игры. Команда выше скачивает полную сборку со всеми режимами. Без Git [скачайте ZIP](https://github.com/worker4556/play-together/archive/refs/tags/jury-final-v1.zip), распакуйте и выполните последнюю команду в папке проекта.
 
 <a id="check"></a>
 

@@ -14,6 +14,12 @@
 
 [Открыть онлайн-демо](https://igraem-4556.fxtun.ru/team/-kuWl3Dk_KMkCTrZxN7u8EhOSCUmzSJgEgAMoqzq8a8) · [Актуальный README](https://github.com/worker4556/play-together/blob/feature/room-voice/README.md) · [Сценарий защиты на 5 минут](https://github.com/worker4556/play-together/blob/feature/room-voice/PITCH.md)
 
+## Что есть в игре
+
+Комната на двоих, 23 игры, выбор свайпами, серия из пяти матчей, голос и музыка. В журнале можно имитировать обрыв и проверить возврат в тот же матч. Полная сборка Docker включает каталог, аналитику и рейтинг.
+
+[Все возможности и где их найти](https://github.com/worker4556/play-together/blob/feature/room-voice/README.md#что-можно-попробовать)
+
 <a id="start"></a>
 
 ## Быстрый запуск

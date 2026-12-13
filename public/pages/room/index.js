@@ -268,12 +268,10 @@ function connect() {
     connected = false
     byId('reconnect').hidden = false
     if (connection.readyState === EventSource.CLOSED) {
-      clearInterval(pulse)
-      setConnection('Комната недоступна')
-      setNotice('Комната недоступна. Откройте главную страницу и создайте новую.')
+      roomUnavailable()
     } else {
       setConnection('Соединение потеряно')
-      setNotice('Связь прервалась. Подключаемся снова…')
+      setNotice('Связь прервалась. Когда она вернётся, игра подключится сама.')
     }
     if (state) redraw()
   }
@@ -281,9 +279,28 @@ function connect() {
     method: 'POST',
     signal: AbortSignal.timeout(1500),
   }).then(response => {
-    if (response.status === 409 && stream === connection && connected && !paused) reconnect()
+    if (stream !== connection || paused) return
+    if ([403, 404].includes(response.status) &&
+        response.headers.get('content-type')?.includes('application/json')) {
+      connection.close()
+      roomUnavailable()
+      if (state) redraw()
+    } else if (response.status === 409 && connected) {
+      reconnect()
+    }
   }).catch(() => {})
   pulse = setInterval(ping, 1000)
+}
+
+function roomUnavailable() {
+  clearInterval(pulse)
+  music.disconnect()
+  voice.disconnect()
+  connected = false
+  byId('pause').disabled = true
+  byId('reconnect').hidden = false
+  setConnection('Комната недоступна')
+  setNotice('Комната недоступна. Откройте главную страницу и создайте новую.')
 }
 
 function reconnect() {

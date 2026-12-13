@@ -97,26 +97,48 @@ export function roomEvents(path) {
     return new EventSource(path)
   }
   const events = new EventTarget()
-  let socket, retry, closed = false, attempts = 0
+  let socket, retry, heartbeatTimer
+  let closed = false
+  let attempts = 0
+
   events.close = () => {
     closed = true
+    events.readyState = EventSource.CLOSED
     clearTimeout(retry)
+    clearTimeout(heartbeatTimer)
     socket.close()
   }
+
   function open() {
+    events.readyState = EventSource.CONNECTING
     socket = new WebSocket('wss://' + location.host + path)
-    socket.onmessage = ({ data }) => {
-      attempts = 0
-      const match = data.match(/^(?:event: (\w+)\n)?data: (.+)\n\n$/)
-      if (!match || closed) return
-      const event = new MessageEvent(match[1] || 'message', { data: match[2] })
-      if (match[1]) events.dispatchEvent(event)
-      else events.onmessage?.(event)
+    const current = socket
+    function expectTraffic() {
+      clearTimeout(heartbeatTimer)
+      heartbeatTimer = setTimeout(() => current.close(), 12000)
     }
-    socket.onclose = () => {
+
+    expectTraffic()
+    current.onmessage = ({ data }) => {
       if (closed) return
-      if (++attempts >= 5) events.readyState = EventSource.CLOSED
-      else retry = setTimeout(open, 500 * attempts)
+      expectTraffic()
+      const match = data.match(/^(?:event: (\w+)\n)?data: (.+)\n\n$/)
+      if (!match) return
+      const event = new MessageEvent(match[1] || 'message', { data: match[2] })
+      if (match[1]) {
+        events.dispatchEvent(event)
+      } else {
+        attempts = 0
+        events.readyState = EventSource.OPEN
+        events.onmessage?.(event)
+      }
+    }
+    current.onclose = () => {
+      clearTimeout(heartbeatTimer)
+      if (closed) return
+      events.readyState = EventSource.CONNECTING
+      attempts = Math.min(attempts + 1, 10)
+      retry = setTimeout(open, 500 * attempts)
       events.onerror?.()
     }
   }

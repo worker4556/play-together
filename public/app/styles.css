@@ -1360,6 +1360,11 @@ body.crm .site-header {
 #entry-title { font-size:clamp(36px,4.6vw,56px); letter-spacing:-.035em; line-height:1.08; margin:0 }
 #entry-text { margin-top:16px; max-width:38ch; font-size:18px; line-height:1.45 }
 #entry-form { display:grid; margin-top:32px; gap:8px; max-width:360px }
+.feature-overview { max-width:32rem; margin-top:1.25rem; color:#d5e5ff }
+.feature-overview summary { cursor:pointer; padding:0.65rem 0; font-weight:600 }
+.feature-overview ul { margin:0.25rem 0 0; padding-inline-start:1.3rem }
+.feature-overview li + li { margin-top:0.4rem }
+#party-tools-title { margin:0 0 0.75rem }
 #entry-form label { font-size:15px; font-weight:500 }
 #entry-form input { width:100%; min-width:0; padding:12px 16px; background:var(--surface); border:1px solid #ffffff24 }
 #entry-form input::placeholder { color:var(--mute-2) }

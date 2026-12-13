@@ -60,6 +60,15 @@
           <input id="leaderboard-name" maxlength="24" autocomplete="nickname" placeholder="По желанию">
           <button type="submit" id="enter" class="primary" disabled>Создать комнату</button>
         </form>
+        <details class="feature-overview">
+          <summary>Что можно попробовать</summary>
+          <ul>
+            <li>Играйте вдвоём в 23 игры по одному приглашению.</li>
+            <li>Выбирайте игру свайпами или сыграйте серию из пяти матчей.</li>
+            <li>Общайтесь голосом и в чате, включайте музыку для двоих.</li>
+            <li>Откройте журнал, чтобы проверить паузу и возврат после потери связи.</li>
+          </ul>
+        </details>
       </div>
       <div class="duo" aria-hidden="true">
         <img src="/app/duo.webp" alt="" width="1254" height="1254" fetchpriority="high">
@@ -173,7 +182,8 @@
         </details>
       </div>
 
-      <section id="party-tools" class="panel" hidden>
+      <section id="party-tools" class="panel" aria-labelledby="party-tools-title" hidden>
+        <h2 id="party-tools-title">Режимы игры</h2>
         <div class="comms-row">
           <button id="pick" class="secondary">Выбрать свайпами</button>
           <button id="party" class="secondary">Серия из 5 игр</button>

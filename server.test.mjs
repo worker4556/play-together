@@ -574,7 +574,9 @@ test('обложки каталога и геймпады доступны в с
     const html = await (await fetch(origin + route)).text()
     assert.ok(html.includes('/app/console.css') && html.includes('/app/brand-mark.svg'), route)
   }
-  for (const path of ['/app/brand-mark.svg', '/app/wave.svg', '/app/duo.webp', ...games.map(game => game.cover)]) {
+  for (const path of ['/app/brand-mark.svg', '/app/wave.svg', '/app/duo.webp', ...games.flatMap(game => [
+    game.cover, game.cover.replace('/covers/', '/covers/mobile/').replace(/\.[^.]+$/, '.webp'),
+  ])]) {
     assert.ok(path)
     const res = await fetch(origin + path)
     assert.equal(res.status, 200, path)

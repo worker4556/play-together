@@ -54,7 +54,12 @@ export function gameCoverIcon(game, size = 40) {
   img.alt = ''
   img.decoding = 'async'
   img.draggable = false
-  img.onerror = () => img.replaceWith(fallback())
-  img.src = game.cover
+  img.loading = 'lazy'
+  img.fetchPriority = 'low'
+  img.onerror = () => {
+    img.onerror = () => img.replaceWith(fallback())
+    img.src = game.cover
+  }
+  img.src = game.cover.replace('/covers/', '/covers/mobile/').replace(/\.[^.]+$/, '.webp')
   return img
 }

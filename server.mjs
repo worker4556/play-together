@@ -73,6 +73,8 @@ function assetBody(entry) {
 const catalog = JSON.parse(assetBody(assets.get('/catalog.json')).toString('utf8'))
 for (const { cover } of catalog) {
   if (!/^\/app\/covers\/[a-z0-9-]+\.(jpg|png)$/.test(cover)) continue
+  const thumbnail = cover.replace('/covers/', '/covers/mobile/').replace(/\.[^.]+$/, '.webp')
+  assets.set(thumbnail, { mime: 'image/webp', pathUrl: new URL('public' + thumbnail, import.meta.url) })
   assets.set(cover, {
     mime: cover.endsWith('.jpg') ? 'image/jpeg' : 'image/png',
     pathUrl: new URL('public' + cover, import.meta.url),
